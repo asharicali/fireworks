@@ -1,0 +1,29 @@
+{
+  "entities": {
+    "VisitStat": {
+      "title": "VisitStat",
+      "description": "Global anonymous open counter for the Hatinggabi 2027 New Year web app. Contains no personally identifiable information.",
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "description": "Total number of recorded app opens (strictly incremented by +1 per session)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest recorded open."
+        }
+      },
+      "required": ["count", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/stats/{statId}": {
+      "schema": {
+        "$ref": "#/entities/VisitStat"
+      },
+      "description": "Stores the single public aggregate counter document at /stats/visits."
+    }
+  }
+}

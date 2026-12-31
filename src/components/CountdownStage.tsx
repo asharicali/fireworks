@@ -8,6 +8,7 @@ import {
   EyeOff,
   Flame,
   Globe,
+  Users,
 } from "lucide-react";
 import type { CountdownSnapshot } from "../lib/cities";
 import type { UIStrings } from "../lib/i18n";
@@ -29,6 +30,7 @@ interface CountdownStageProps {
   onStartFinale: () => void;
   skyFocused: boolean;
   onToggleSkyFocused: () => void;
+  visitCount: number | null;
 }
 
 function pad(n: number): string {
@@ -50,6 +52,7 @@ export function CountdownStage({
   onStartFinale,
   skyFocused,
   onToggleSkyFocused,
+  visitCount,
 }: CountdownStageProps) {
   const isCelebrating = phase === "celebrating" || snapshot.isArrived;
   const isPreviewCountdown = phase === "preview-countdown";
@@ -122,6 +125,14 @@ export function CountdownStage({
                   {copy.stage.openMessageCta}
                 </a>
               </div>
+              {visitCount !== null && (
+                <p className="mt-5 inline-flex items-center gap-1.5 text-xs font-medium tracking-wide text-[#F4DCAA]/85 sm:text-sm">
+                  <Users className="h-3.5 w-3.5 text-[#E5C17B]" aria-hidden="true" />
+                  <span className="tabular-nums">
+                    {copy.stage.visitCount(visitCount.toLocaleString())}
+                  </span>
+                </p>
+              )}
             </>
           ) : (
             <>
@@ -163,6 +174,14 @@ export function CountdownStage({
               </div>
 
               <p className="mt-6 text-sm text-[#B8AE9E]">{copy.stage.skyHint}</p>
+              {visitCount !== null && (
+                <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium tracking-wide text-[#F4DCAA]/85 sm:text-sm">
+                  <Users className="h-3.5 w-3.5 text-[#E5C17B]" aria-hidden="true" />
+                  <span className="tabular-nums">
+                    {copy.stage.visitCount(visitCount.toLocaleString())}
+                  </span>
+                </p>
+              )}
             </>
           )}
         </div>

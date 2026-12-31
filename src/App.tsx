@@ -35,6 +35,7 @@ export default function App() {
   const [previewSeconds, setPreviewSeconds] = useState(10);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [visitCount, setVisitCount] = useState<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
   const shareUrl = useMemo(() => {
@@ -93,6 +94,31 @@ export default function App() {
       window.removeEventListener("keydown", unlockOnce);
     };
   }, [audioEnabled]);
+
+  // Lazily load Firestore visitor counter after initial paint so UI never blocks
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [{ testConnection }, { recordAndFetchVisitCount }] =
+          await Promise.all([
+            import("./lib/firebase"),
+            import("./lib/visitCounter"),
+          ]);
+        if (cancelled) return;
+        void testConnection();
+        const count = await recordAndFetchVisitCount();
+        if (!cancelled && count !== null) {
+          setVisitCount(count);
+        }
+      } catch {
+        // Structured error details already logged by handleFirestoreError
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const snapshot = useMemo(
     () => computeCityCountdown(localTimeZone, nowMs, 2027),
@@ -357,6 +383,7 @@ export default function App() {
             onStartFinale={handleStartFinale}
             skyFocused={skyFocused}
             onToggleSkyFocused={() => setSkyFocused((prev) => !prev)}
+            visitCount={visitCount}
           />
         </section>
 
@@ -378,7 +405,17 @@ export default function App() {
           <div className="font-display text-lg font-medium text-[#E5C17B]">
             {brandName}
           </div>
-          <p className="text-xs text-[#9A9286]">{copy.footer.tagline}</p>
+          <p className="text-xs text-[#9A9286]">
+            {copy.footer.tagline}
+            {visitCount !== null && (
+              <>
+                {" · "}
+                <span className="text-[#E5C17B] tabular-nums">
+                  {copy.stage.visitCount(visitCount.toLocaleString())}
+                </span>
+              </>
+            )}
+          </p>
           <div className="flex items-center gap-5 text-xs text-[#B8AE9E]">
             <a
               href="#countdown"

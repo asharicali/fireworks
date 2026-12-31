@@ -17,6 +17,7 @@ export interface UIStrings {
     minutes: string;
     seconds: string;
     skyHint: string;
+    visitCount: (count: string) => string;
     previewTitle: string;
     previewHint: string;
     happyNewYear: string;
@@ -98,6 +99,7 @@ export const UI_COPY: Record<Language, UIStrings> = {
       minutes: "Minuto",
       seconds: "Segundo",
       skyHint: "Pindutin ang kahit saang bahagi ng langit para sa fireworks",
+      visitCount: (count) => `${count} na ang nagbukas`,
       previewTitle: "Magsisimula ang Hatinggabi sa Loob ng",
       previewHint: "Pindutin ang langit upang magdagdag ng sarili mong fireworks.",
       happyNewYear: "Manigong Bagong Taon 2027",
@@ -188,6 +190,7 @@ export const UI_COPY: Record<Language, UIStrings> = {
       minutes: "Minutes",
       seconds: "Seconds",
       skyHint: "Click or tap anywhere in the sky to launch fireworks",
+      visitCount: (count) => `${count} total opens`,
       previewTitle: "Midnight Finale Begins In",
       previewHint: "Click or tap anywhere on the sky to add your own shells.",
       happyNewYear: "Happy New Year 2027",
