@@ -60,7 +60,7 @@ export function CountdownStage({
     <div className="pointer-events-none relative z-10 flex min-h-screen w-full flex-col justify-between px-4 pt-24 pb-6 sm:px-6 lg:px-10">
       {/* Center focal anchor */}
       <div
-        className={`mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center text-center transition-opacity duration-300 ${
+        className={`mx-auto flex w-full max-w-5xl flex-1 select-none flex-col items-center justify-center text-center transition-opacity duration-300 ${
           skyFocused ? "pointer-events-none opacity-0" : "opacity-100"
         }`}
       >
@@ -169,7 +169,10 @@ export function CountdownStage({
       </div>
 
       {/* Slim interactive stage control dock */}
-      <div className="pointer-events-auto mx-auto flex w-full max-w-fit flex-wrap items-center justify-center gap-1.5 rounded-xl border border-[#E5C17B]/20 bg-[#0B0E17]/84 px-2.5 py-2 shadow-[0_12px_40px_rgba(0,0,0,0.5)] backdrop-blur-md sm:gap-2 sm:px-3">
+      <div
+        data-no-firework
+        className="pointer-events-auto mx-auto flex w-full max-w-fit cursor-default flex-wrap items-center justify-center gap-1.5 rounded-xl border border-[#E5C17B]/20 bg-[#0B0E17]/84 px-2.5 py-2 shadow-[0_12px_40px_rgba(0,0,0,0.5)] backdrop-blur-md sm:gap-2 sm:px-3"
+      >
         <button
           type="button"
           onClick={onToggleAudio}

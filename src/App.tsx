@@ -204,6 +204,25 @@ export default function App() {
     fireworksAudio.unlock();
   }, [audioEnabled]);
 
+  const handleHeroPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLElement>) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest(
+          "button, a, input, select, textarea, [role='tablist'], [data-no-firework]"
+        )
+      ) {
+        return;
+      }
+      if (audioEnabled) {
+        fireworksAudio.setEnabled(true);
+      }
+      fireworksRef.current?.launchAt(e.clientX, e.clientY);
+    },
+    [audioEnabled]
+  );
+
   const handleFireworksNav = useCallback(() => {
     const el = document.getElementById("countdown");
     if (el) el.scrollIntoView({ behavior: "smooth" });
@@ -310,7 +329,8 @@ export default function App() {
         {/* Full-bleed hero sky & countdown stage */}
         <section
           id="countdown"
-          className="relative min-h-screen w-full overflow-hidden bg-[#07080C]"
+          onPointerDown={handleHeroPointerDown}
+          className="relative min-h-screen w-full cursor-crosshair touch-manipulation overflow-hidden bg-[#07080C]"
         >
           <div className="absolute inset-0">
             <FireworksCanvas

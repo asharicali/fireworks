@@ -161,25 +161,12 @@ export function WishStudio({
   return (
     <section
       id="wish-studio"
-      aria-labelledby="wish-studio-heading"
-      className="relative border-t border-[#E5C17B]/15 bg-[#080A10] px-4 py-20 sm:px-6 lg:px-10 lg:py-28"
+      aria-label={copy.wish.kicker}
+      className="relative border-t border-[#E5C17B]/15 bg-[#080A10] px-4 py-16 sm:px-6 lg:px-10 lg:py-24"
     >
       <div className="mx-auto max-w-3xl text-center">
-        <p className="text-sm font-medium tracking-wide text-[#E5C17B]">
-          {copy.wish.kicker}
-        </p>
-        <h2
-          id="wish-studio-heading"
-          className="font-display text-balance mt-2 text-[clamp(2rem,4.5vw,3.4rem)] leading-[1.08] font-semibold tracking-tight text-[#FFF7E6]"
-        >
-          {copy.wish.heading}
-        </h2>
-        <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-[#B8AE9E]">
-          {copy.wish.subtitle}
-        </p>
-
         {/* Suspenseful single-message click-to-reveal card */}
-        <div className="mt-10 overflow-hidden rounded-xl border border-[#E5C17B]/25 bg-[#0C0F18] p-7 shadow-[0_24px_60px_rgba(0,0,0,0.45)] sm:p-11">
+        <div className="overflow-hidden rounded-xl border border-[#E5C17B]/25 bg-[#0C0F18] p-7 shadow-[0_24px_60px_rgba(0,0,0,0.45)] sm:p-11">
           {phase === "sealed" && (
             <div className="flex flex-col items-center py-6 sm:py-10">
               <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-[#E5C17B]/40 bg-[#E5C17B]/10 text-[#F4DCAA]">

@@ -77,6 +77,15 @@ interface FlashGlow {
   color: string;
 }
 
+interface ClickRipple {
+  x: number;
+  y: number;
+  r: number;
+  maxR: number;
+  alpha: number;
+  color: string;
+}
+
 const PALETTES: Array<{ primary: string; secondary: string; rgb: string }> = [
   { primary: "#F5D08A", secondary: "#FFF7E6", rgb: "245, 208, 138" }, // Champagne Gala
   { primary: "#FBBF24", secondary: "#FFE4B5", rgb: "251, 191, 36" },  // Molten Gold
@@ -121,6 +130,7 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
     const particlesRef = useRef<Particle[]>([]);
     const smokesRef = useRef<SmokePuff[]>([]);
     const glowsRef = useRef<FlashGlow[]>([]);
+    const ripplesRef = useRef<ClickRipple[]>([]);
     const finaleTimersRef = useRef<number[]>([]);
     const spawnRocketRef = useRef<
       (targetXRatio?: number, targetYRatio?: number, forcedKind?: ShellAudioKind, forcedScale?: number) => void
@@ -196,11 +206,26 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
         });
       },
       launchAt: (clientX: number, clientY: number) => {
-        const w = widthRef.current || window.innerWidth;
-        const h = heightRef.current || window.innerHeight;
-        const xRatio = Math.max(0.06, Math.min(0.94, clientX / w));
-        const yRatio = Math.max(0.1, Math.min(0.62, clientY / h));
-        spawnRocketRef.current(xRatio, yRatio, undefined, rand(1.0, 1.32));
+        onSkyInteract?.();
+        const canvas = canvasRef.current;
+        const rect = canvas?.getBoundingClientRect();
+        const w = rect?.width || widthRef.current || window.innerWidth;
+        const h = rect?.height || heightRef.current || window.innerHeight;
+        const localX = rect ? clientX - rect.left : clientX;
+        const localY = rect ? clientY - rect.top : clientY;
+        const xRatio = Math.max(0.05, Math.min(0.95, localX / w));
+        const yRatio = Math.max(0.08, Math.min(0.74, localY / h));
+
+        ripplesRef.current.push({
+          x: xRatio * w,
+          y: yRatio * h,
+          r: 4,
+          maxR: 58,
+          alpha: 0.92,
+          color: "244, 220, 170",
+        });
+
+        spawnRocketRef.current(xRatio, yRatio, undefined, rand(1.12, 1.42));
       },
     }));
 
@@ -644,6 +669,27 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
           ctx.fillRect(g.x - g.r, waterLine, g.r * 2, h - waterLine);
         }
 
+        // Tactile golden click-ring ripples
+        for (let i = ripplesRef.current.length - 1; i >= 0; i--) {
+          const rp = ripplesRef.current[i];
+          rp.r += (rp.maxR - rp.r) * 0.14 * dt + 0.9 * dt;
+          rp.alpha -= 0.036 * dt;
+          if (rp.alpha <= 0.01) {
+            ripplesRef.current.splice(i, 1);
+            continue;
+          }
+          ctx.strokeStyle = `rgba(${rp.color}, ${rp.alpha * 0.78})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = `rgba(255, 247, 230, ${rp.alpha * 0.45})`;
+          ctx.beginPath();
+          ctx.arc(rp.x, rp.y, Math.max(1.5, 4.5 * rp.alpha), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
         // Rising rockets
         for (let i = rocketsRef.current.length - 1; i >= 0; i--) {
           const r = rocketsRef.current[i];
@@ -811,22 +857,10 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
       };
     }, []);
 
-    const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-      fireworksAudio.unlock();
-      onSkyInteract?.();
-      const rect = e.currentTarget.getBoundingClientRect();
-      const w = rect.width || window.innerWidth;
-      const h = rect.height || window.innerHeight;
-      const xRatio = Math.max(0.06, Math.min(0.94, (e.clientX - rect.left) / w));
-      const yRatio = Math.max(0.1, Math.min(0.62, (e.clientY - rect.top) / h));
-      spawnRocketRef.current(xRatio, yRatio, undefined, rand(1.05, 1.35));
-    };
-
     return (
       <canvas
         ref={canvasRef}
-        onPointerDown={handlePointerDown}
-        aria-label="Interactive New Year 2027 fireworks sky. Click or tap anywhere to launch a firework."
+        aria-label="Interactive New Year 2027 fireworks sky. Click or tap anywhere on the hero stage to launch a firework."
         className="block h-full w-full cursor-crosshair touch-manipulation"
       />
     );
