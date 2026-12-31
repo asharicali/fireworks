@@ -84,7 +84,7 @@ export const UI_COPY: Record<Language, UIStrings> = {
   tl: {
     nav: {
       countdown: "Countdown",
-      fireworks: "Paputok",
+      fireworks: "Fireworks",
       messages: "Mensahe",
       share: "Ibahagi",
       previewFinale: "Silipin ang Finale",
@@ -97,9 +97,9 @@ export const UI_COPY: Record<Language, UIStrings> = {
       hours: "Oras",
       minutes: "Minuto",
       seconds: "Segundo",
-      skyHint: "Pindutin ang kahit saang bahagi ng langit upang magpalipad ng paputok",
+      skyHint: "Pindutin ang kahit saang bahagi ng langit upang magpalipad ng fireworks",
       previewTitle: "Magsisimula ang Hatinggabi sa Loob ng",
-      previewHint: "Pindutin ang langit upang magdagdag ng sarili mong paputok.",
+      previewHint: "Pindutin ang langit upang magdagdag ng sarili mong fireworks.",
       happyNewYear: "Manigong Bagong Taon 2027",
       arrivedMessage: (city) =>
         `Sumapit na ang hatinggabi sa ${city}. Nawa'y maging maningning ang buong taon.`,
@@ -115,7 +115,7 @@ export const UI_COPY: Record<Language, UIStrings> = {
       grandFinale: "Grand Finale",
       skyOnly: "Langit Lang",
       showClock: "Ipakita ang Oras",
-      volumeLabel: "Lakas ng tunog ng paputok",
+      volumeLabel: "Lakas ng tunog ng fireworks",
     },
     wish: {
       kicker: "Mga Pagbati sa Bagong Taon",
@@ -144,7 +144,7 @@ export const UI_COPY: Record<Language, UIStrings> = {
     shareBand: {
       kicker: "Ibahagi ang Selebrasyon",
       previewLabel: "Preview sa Social Media",
-      previewTitle: "Hatinggabi 2027 – Countdown, Paputok at Mensahe",
+      previewTitle: "Hatinggabi 2027 – Countdown, Fireworks at Mensahe",
       heading: "Isama ang Lahat sa Iisang Kalangitan",
       description:
         "Madaling ibahagi sa Facebook, X, WhatsApp, at iba pang group chat. May handang preview card para sabay-sabay nating salubungin ang 2027.",
@@ -152,18 +152,18 @@ export const UI_COPY: Record<Language, UIStrings> = {
       linkCopied: "Nakopya na ang Link",
       sharePage: "Ibahagi ang Pahina",
       shareInviteText:
-        "Salubungin ang 2027 nang may live na paputok, countdown sa iba't ibang lungsod, at 50 espesyal na mensaheng Tagalog para sa lahat!",
+        "Salubungin ang 2027 nang may live na fireworks, countdown sa iba't ibang lungsod, at 50 espesyal na mensaheng Tagalog para sa lahat!",
     },
     footer: {
       tagline:
-        "Pagsalubong sa Bagong Taon 2027 · Pindutin ang langit para sa paputok · Maligaya at manigong bagong taon sa lahat",
+        "Pagsalubong sa Bagong Taon 2027 · Pindutin ang langit para sa fireworks · Maligaya at manigong bagong taon sa lahat",
       top: "Itaas",
       messages: "Mensahe",
       share: "Ibahagi",
     },
     toasts: {
-      audioOn: "Bukas na ang tunog ng paputok",
-      audioOff: "Naka-mute ang tunog ng paputok",
+      audioOn: "Bukas na ang tunog ng fireworks",
+      audioOff: "Naka-mute ang tunog ng fireworks",
       messageCopied: "Nakopya na ang mensahe",
       linkCopied: "Nakopya na ang link ng selebrasyon",
       clipboardError: "Hindi mabuksan ang clipboard. Piliin na lang ang teksto.",

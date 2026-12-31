@@ -13,7 +13,7 @@ export const TAGALOG_NEW_YEAR_MESSAGES: readonly string[] = [
   "Nawa'y ngayong 2027, laging may nakalaang rason upang ngumiti, magpasalamat, at maniwala sa kabutihan ng bawat araw.",
   "Sa lahat ng lumaban at nagtiyaga noong nakaraang taon—saludo sa inyo! Dasal namin ang mas magaan at mas masayang 2027 para sa lahat.",
   "Manigong Bagong Taon! Hiling namin ngayong 2027 ang sapat na pahinga, matatag na kalusugan, at pagmamahal na hindi kumukupas.",
-  "Gaya ng mga makukulay na paputok sa langit, nawa'y kuminang ang pag-asa, saya, at tagumpay sa buhay ng bawat isa ngayong 2027.",
+  "Gaya ng mga makukulay na fireworks sa langit, nawa'y kuminang ang pag-asa, saya, at tagumpay sa buhay ng bawat isa ngayong 2027.",
   "Maligayang 2027 sa lahat! Nawa'y maging taon ito ng magagandang simula, tapat na pagkakaibigan, at mga pangarap na nagkakatotoo.",
   "Pagpalain nawa ng Diyos ang bawat hakbang, plano, at tahanan natin ngayong 2027. Manigong Bagong Taon sa buong mundo!",
   "Sama-sama nating ipagdiwang ang bagong kabanata ng 2027! Sana ay mas marami pang pagkain sa mesa, mas malakas na halakhakan, at mas malalim na kapayapaan.",

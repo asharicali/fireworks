@@ -61,7 +61,7 @@ export function ShareBand({ copy, shareUrl, onNotify }: ShareBandProps) {
               {!imgFailed ? (
                 <img
                   src={PREVIEW_IMAGE_PATH}
-                  alt="Makukulay na paputok para sa Bagong Taon 2027"
+                  alt="Makukulay na fireworks para sa Bagong Taon 2027"
                   referrerPolicy="no-referrer"
                   onError={() => setImgFailed(true)}
                   className="h-full w-full object-cover"
