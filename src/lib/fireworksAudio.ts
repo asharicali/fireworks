@@ -55,7 +55,6 @@ class FireworksAudioEngine {
   private volume = 0.78;
   private lastExplosionAt = 0;
   private lastLaunchAt = 0;
-  private lastWhistleAt = 0;
 
   private ensureContext(): AudioContext | null {
     if (typeof window === "undefined") return null;
@@ -175,47 +174,61 @@ class FireworksAudioEngine {
         saluteData[i] = Math.max(-1, Math.min(1, snap * 0.92 + nWave));
       }
 
-      // 6. Realistic open-harbor rolling reverb IR (3.3s stereo with early city/water reflections)
-      const irLen = Math.floor(sampleRate * 3.3);
+      // 6. 3D Wide Stereo Stadium & Open-Bayfront rolling reverb IR (4.2s interleaved L/R reflections)
+      const irLen = Math.floor(sampleRate * 4.2);
       const irBuffer = ctx.createBuffer(2, irLen, sampleRate);
       for (let ch = 0; ch < 2; ch++) {
         const channel = irBuffer.getChannelData(ch);
         let lp1 = 0;
         let lp2 = 0;
+        // Interleaved asymmetric L/R reflection taps create wide 3D stadium & waterfront bounce
         const echoOffsets =
           ch === 0
-            ? [0.09, 0.18, 0.31, 0.47, 0.68]
-            : [0.11, 0.22, 0.36, 0.54, 0.76];
+            ? [0.075, 0.165, 0.29, 0.46, 0.69, 0.98, 1.34]
+            : [0.105, 0.215, 0.35, 0.55, 0.81, 1.14, 1.52];
         for (let i = 0; i < irLen; i++) {
           const t = i / sampleRate;
           const normT = i / irLen;
-          const env = Math.pow(1 - normT, 2.35) * (1 - Math.exp(-t * 45));
-          let sample = (Math.random() * 2 - 1) * env * 0.55;
+          const env = Math.pow(1 - normT, 2.1) * (1 - Math.exp(-t * 42));
+          let sample = (Math.random() * 2 - 1) * env * 0.54;
 
           for (let e = 0; e < echoOffsets.length; e++) {
             const diff = Math.abs(t - echoOffsets[e]);
-            if (diff < 0.025) {
-              const bump = Math.exp(-(diff * diff) / 0.00018) * (0.42 / (e + 1));
+            if (diff < 0.032) {
+              const width = 0.00022 + e * 0.00004;
+              const bump = Math.exp(-(diff * diff) / width) * (0.48 / (1 + e * 0.65));
               sample += (Math.random() * 2 - 1) * bump;
             }
           }
 
-          const cutoffMix = 0.28 + 0.55 * normT;
+          // Progressively darken late tail into deep rolling bayfront ambiance
+          const cutoffMix = 0.24 + 0.66 * Math.pow(normT, 0.78);
           lp1 = lp1 * cutoffMix + sample * (1 - cutoffMix);
-          lp2 = lp2 * 0.58 + lp1 * 0.42;
-          channel[i] = lp2 * 1.6;
+          lp2 = lp2 * 0.62 + lp1 * 0.38;
+          channel[i] = lp2 * 1.72;
         }
       }
 
       const reverbNode = ctx.createConvolver();
       reverbNode.buffer = irBuffer;
 
+      // Shape stadium/bayfront reverb return: keep sub-36Hz clean & top-end smooth (no hiss)
+      const reverbHp = ctx.createBiquadFilter();
+      reverbHp.type = "highpass";
+      reverbHp.frequency.setValueAtTime(36, ctx.currentTime);
+
+      const reverbLp = ctx.createBiquadFilter();
+      reverbLp.type = "lowpass";
+      reverbLp.frequency.setValueAtTime(4600, ctx.currentTime);
+
       const reverbGain = ctx.createGain();
-      reverbGain.gain.setValueAtTime(0.58, ctx.currentTime);
+      reverbGain.gain.setValueAtTime(0.68, ctx.currentTime);
 
       dryBus.connect(saturator);
       saturator.connect(compressor);
-      reverbNode.connect(reverbGain);
+      reverbNode.connect(reverbHp);
+      reverbHp.connect(reverbLp);
+      reverbLp.connect(reverbGain);
       reverbGain.connect(compressor);
       masterGain.connect(ctx.destination);
 
@@ -288,12 +301,10 @@ class FireworksAudioEngine {
   }
 
   /**
-   * Multi-profile pyrotechnic launch engine:
-   * - "mortar": deep hollow cardboard tube "THOOMP"
-   * - "whistle": pressurized pyrotechnic whistle rocket (breathy air-jet + flutter resonance)
-   * - "screamer": high-energy piercing screaming rocket paired with Sharp Crack / Salute
-   * - "hissTail": sparkling golden/silver tiger-tail sizzle ascent
-   * - "spinnerTail": corkscrew tourbillon whirring spin ascent
+   * Warm pyrotechnic launch engine (zero high-frequency hiss/whistle):
+   * 1. Hollow mortar tube resonance ("THOOMP")
+   * 2. Warm low-mid aerodynamic rocket-lift "FWOOSH" (140Hz -> 410Hz -> 165Hz, hard lowpass ceiling)
+   * 3. Deep sub-air push for heavy / specialty shells
    */
   public playLaunch(
     panX = 0,
@@ -309,7 +320,7 @@ class FireworksAudioEngine {
       !this.dryBus ||
       !this.reverbNode ||
       !this.pinkBuffer ||
-      !this.whiteBuffer
+      !this.brownBuffer
     ) {
       return;
     }
@@ -322,235 +333,88 @@ class FireworksAudioEngine {
     panner.connect(this.dryBus);
 
     const verbSend = ctx.createGain();
-    verbSend.gain.setValueAtTime(
-      profile === "screamer" || profile === "whistle" ? 0.32 : 0.22,
-      now
-    );
+    verbSend.gain.setValueAtTime(0.28, now);
     panner.connect(verbSend);
     verbSend.connect(this.reverbNode);
 
     const size = Math.max(0.75, Math.min(1.3, intensity));
-    const ascentDur = Math.max(0.36, Math.min(1.25, flightSeconds - 0.06));
+    const isHeavyLift =
+      profile === "screamer" ||
+      profile === "hissTail" ||
+      profile === "spinnerTail" ||
+      size >= 1.02;
+    const liftDur = Math.max(0.32, Math.min(0.72, flightSeconds * 0.62));
 
-    // Base mortar tube thump (present on mortar/hissTail/spinnerTail, lighter snap on screamer/whistle)
+    // 1. Hollow mortar tube resonance ("thoomp")
     const thump = ctx.createOscillator();
     thump.type = "sine";
-    const startHz =
-      profile === "screamer" || profile === "whistle"
-        ? 118 + Math.random() * 24
-        : 95 + Math.random() * 24;
+    const startHz = 95 + Math.random() * 24;
     thump.frequency.setValueAtTime(startHz, now);
     thump.frequency.exponentialRampToValueAtTime(42 + Math.random() * 8, now + 0.14);
 
     const thumpGain = ctx.createGain();
-    const thumpLevel =
-      profile === "screamer" || profile === "whistle" ? 0.095 : 0.145;
     thumpGain.gain.setValueAtTime(0.0001, now);
-    thumpGain.gain.linearRampToValueAtTime(thumpLevel * size, now + 0.007);
-    thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+    thumpGain.gain.linearRampToValueAtTime(0.16 * size, now + 0.007);
+    thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
 
     thump.connect(thumpGain);
     thumpGain.connect(panner);
     thump.start(now);
-    thump.stop(now + 0.2);
+    thump.stop(now + 0.21);
 
-    // Low-end air puff exiting the tube
-    const puff = ctx.createBufferSource();
-    puff.buffer = this.pinkBuffer;
+    // 2. Warm low-mid aerodynamic "FWOOSH" rocket lift (strictly <= 540Hz — zero ssst/hiss)
+    const fwoosh = ctx.createBufferSource();
+    fwoosh.buffer = this.pinkBuffer;
 
-    const lp = ctx.createBiquadFilter();
-    lp.type = "lowpass";
-    lp.frequency.setValueAtTime(340 + Math.random() * 90, now);
-    lp.frequency.exponentialRampToValueAtTime(120, now + 0.2);
+    const fwooshBp = ctx.createBiquadFilter();
+    fwooshBp.type = "bandpass";
+    const fStart = 145 + Math.random() * 35;
+    const fPeak = (isHeavyLift ? 380 : 320) + Math.random() * 65;
+    const fEnd = 155 + Math.random() * 30;
+    fwooshBp.frequency.setValueAtTime(fStart, now);
+    fwooshBp.frequency.exponentialRampToValueAtTime(fPeak, now + liftDur * 0.34);
+    fwooshBp.frequency.exponentialRampToValueAtTime(fEnd, now + liftDur);
+    fwooshBp.Q.setValueAtTime(1.1, now);
 
-    const puffGain = ctx.createGain();
-    puffGain.gain.setValueAtTime(0.0001, now);
-    puffGain.gain.linearRampToValueAtTime(0.095 * size, now + 0.01);
-    puffGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    // Safety lowpass guarantees velvet-warm low-mid air rush with zero high-end sibilance
+    const fwooshSafetyLp = ctx.createBiquadFilter();
+    fwooshSafetyLp.type = "lowpass";
+    fwooshSafetyLp.frequency.setValueAtTime(540, now);
+    fwooshSafetyLp.Q.setValueAtTime(0.7, now);
 
-    puff.connect(lp);
-    lp.connect(puffGain);
-    puffGain.connect(panner);
-    puff.start(now, Math.random() * 1.4, 0.26);
+    const fwooshGain = ctx.createGain();
+    const fwooshPeak = (isHeavyLift ? 0.17 : 0.13) * size;
+    fwooshGain.gain.setValueAtTime(0.0001, now);
+    fwooshGain.gain.linearRampToValueAtTime(fwooshPeak, now + 0.055);
+    fwooshGain.gain.exponentialRampToValueAtTime(fwooshPeak * 0.52, now + liftDur * 0.58);
+    fwooshGain.gain.exponentialRampToValueAtTime(0.0001, now + liftDur);
 
-    // Specialized rocket ascent sound layers
-    if (profile === "whistle" || profile === "screamer") {
-      // Prevent piling during dense finale barrages
-      if (now - this.lastWhistleAt < 0.24) return;
-      this.lastWhistleAt = now;
-      const isScreamer = profile === "screamer";
-      const psstDur = isScreamer
-        ? 0.17 + Math.random() * 0.04
-        : 0.13 + Math.random() * 0.04;
-      // Schedule short "psst!" right before apex so it hits "psst -> BANG/BOOM!"
-      const psstStart = now + Math.max(0, flightSeconds - psstDur - 0.025);
-      this.playRocketWhistleOrScreamer(
-        ctx,
-        panner,
-        psstStart,
-        psstDur,
-        size,
-        isScreamer
-      );
-    } else if (profile === "hissTail") {
-      this.playTailSizzle(ctx, panner, now, Math.min(0.36, ascentDur), size);
-    } else if (profile === "spinnerTail") {
-      this.playTourbillonSpin(ctx, panner, now, ascentDur, size);
-    }
+    fwoosh.connect(fwooshBp);
+    fwooshBp.connect(fwooshSafetyLp);
+    fwooshSafetyLp.connect(fwooshGain);
+    fwooshGain.connect(panner);
+    fwoosh.start(now, Math.random() * 1.4, liftDur + 0.06);
+
+    // 3. Warm low-end air cushion underneath the rocket thrust
+    const airBody = ctx.createBufferSource();
+    airBody.buffer = this.brownBuffer;
+
+    const airLp = ctx.createBiquadFilter();
+    airLp.type = "lowpass";
+    airLp.frequency.setValueAtTime(210 + Math.random() * 45, now);
+    airLp.frequency.exponentialRampToValueAtTime(82, now + liftDur * 0.85);
+
+    const airGain = ctx.createGain();
+    airGain.gain.setValueAtTime(0.0001, now);
+    airGain.gain.linearRampToValueAtTime((isHeavyLift ? 0.14 : 0.095) * size, now + 0.025);
+    airGain.gain.exponentialRampToValueAtTime(0.0001, now + liftDur * 0.9);
+
+    airBody.connect(airLp);
+    airLp.connect(airGain);
+    airGain.connect(panner);
+    airBody.start(now, Math.random() * 1.6, liftDur + 0.05);
   }
 
-  /**
-   * Short, crisp sibilant "SSSST!" timed tightly right before BANG/BOOM:
-   * - Clean sibilant "sss-" onset (no plosive "P-" pop)
-   * - High-velocity 4.5kHz–12kHz tweeter air-hiss zipping tighter
-   * - Sharp "-t" cutoff leading straight into the shell crack/boom
-   */
-  private playRocketWhistleOrScreamer(
-    ctx: AudioContext,
-    dest: AudioNode,
-    now: number,
-    duration: number,
-    size: number,
-    isScreamer: boolean
-  ) {
-    if (!this.whiteBuffer) return;
-
-    const hissDur = Math.max(0.13, Math.min(0.22, duration));
-
-    // 1. Clean sibilant "ssss" core (steep highpass + rising treble/tweeter air peak)
-    const jet = ctx.createBufferSource();
-    jet.buffer = this.whiteBuffer;
-
-    const jetHp = ctx.createBiquadFilter();
-    jetHp.type = "highpass";
-    jetHp.frequency.setValueAtTime(isScreamer ? 4200 : 3600, now);
-    jetHp.Q.setValueAtTime(0.85, now);
-
-    const sibilancePeak = ctx.createBiquadFilter();
-    sibilancePeak.type = "peaking";
-    const fStart = isScreamer ? 5600 + Math.random() * 500 : 4800 + Math.random() * 450;
-    const fPeak = isScreamer ? 9600 + Math.random() * 800 : 8000 + Math.random() * 700;
-    sibilancePeak.frequency.setValueAtTime(fStart, now);
-    sibilancePeak.frequency.exponentialRampToValueAtTime(fPeak, now + hissDur * 0.85);
-    sibilancePeak.Q.setValueAtTime(isScreamer ? 2.2 : 1.9, now);
-    sibilancePeak.gain.setValueAtTime(isScreamer ? 9.5 : 8.0, now);
-
-    const jetGain = ctx.createGain();
-    const jetPeak = (isScreamer ? 0.34 : 0.25) * size;
-    jetGain.gain.setValueAtTime(0.0001, now);
-    // Smooth 22ms sibilant "sss-" onset (no plosive "P-")
-    jetGain.gain.linearRampToValueAtTime(jetPeak, now + 0.022);
-    jetGain.gain.setValueAtTime(jetPeak * 0.94, now + Math.max(0.04, hissDur - 0.022));
-    // Crisp "-t" cutoff straight into BANG/BOOM
-    jetGain.gain.exponentialRampToValueAtTime(0.0001, now + hissDur);
-
-    jet.connect(jetHp);
-    jetHp.connect(sibilancePeak);
-    sibilancePeak.connect(jetGain);
-    jetGain.connect(dest);
-
-    // 2. Razor-sharp tweeter "ssst" air-slice edge (7.5kHz–13kHz)
-    const sizzle = ctx.createBufferSource();
-    sizzle.buffer = this.whiteBuffer;
-
-    const sizzleHp = ctx.createBiquadFilter();
-    sizzleHp.type = "highpass";
-    sizzleHp.frequency.setValueAtTime(isScreamer ? 7600 : 6800, now);
-
-    const sizzleGain = ctx.createGain();
-    const sizzlePeak = (isScreamer ? 0.28 : 0.2) * size;
-    sizzleGain.gain.setValueAtTime(0.0001, now);
-    sizzleGain.gain.linearRampToValueAtTime(sizzlePeak, now + 0.02);
-    sizzleGain.gain.setValueAtTime(sizzlePeak * 0.88, now + Math.max(0.04, hissDur - 0.02));
-    sizzleGain.gain.exponentialRampToValueAtTime(0.0001, now + hissDur);
-
-    sizzle.connect(sizzleHp);
-    sizzleHp.connect(sizzleGain);
-    sizzleGain.connect(dest);
-
-    jet.start(now, Math.random() * 1.2, hissDur + 0.03);
-    sizzle.start(now, Math.random() * 1.2, hissDur + 0.03);
-  }
-
-  /**
-   * Sparkling comet/tiger-tail propellant sizzle as the rocket rises.
-   */
-  private playTailSizzle(
-    ctx: AudioContext,
-    dest: AudioNode,
-    now: number,
-    duration: number,
-    size: number
-  ) {
-    if (!this.whiteBuffer) return;
-
-    const src = ctx.createBufferSource();
-    src.buffer = this.whiteBuffer;
-
-    const bp = ctx.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.frequency.setValueAtTime(3400, now);
-    bp.frequency.exponentialRampToValueAtTime(7800, now + duration * 0.85);
-    bp.Q.setValueAtTime(1.1, now);
-
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(0.085 * size, now + 0.04);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-
-    src.connect(bp);
-    bp.connect(g);
-    g.connect(dest);
-    src.start(now, Math.random() * 1.2, duration + 0.05);
-  }
-
-  /**
-   * Spinning tourbillon/corkscrew rocket whirring ascent (AM-modulated spark jet).
-   */
-  private playTourbillonSpin(
-    ctx: AudioContext,
-    dest: AudioNode,
-    now: number,
-    duration: number,
-    size: number
-  ) {
-    if (!this.whiteBuffer) return;
-
-    const src = ctx.createBufferSource();
-    src.buffer = this.whiteBuffer;
-
-    const bp = ctx.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.frequency.setValueAtTime(2400, now);
-    bp.frequency.exponentialRampToValueAtTime(4800, now + duration);
-    bp.Q.setValueAtTime(2.6, now);
-
-    const amp = ctx.createGain();
-    amp.gain.setValueAtTime(0.065 * size, now);
-
-    const lfo = ctx.createOscillator();
-    lfo.type = "sine";
-    lfo.frequency.setValueAtTime(18, now);
-    lfo.frequency.linearRampToValueAtTime(29, now + duration);
-    const lfoGain = ctx.createGain();
-    lfoGain.gain.setValueAtTime(0.042 * size, now);
-    lfo.connect(lfoGain);
-    lfoGain.connect(amp.gain);
-
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0.0001, now);
-    env.gain.linearRampToValueAtTime(1.0, now + 0.04);
-    env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-
-    src.connect(bp);
-    bp.connect(amp);
-    amp.connect(env);
-    env.connect(dest);
-
-    lfo.start(now);
-    src.start(now, Math.random() * 1.2, duration + 0.05);
-    lfo.stop(now + duration + 0.05);
-  }
 
   /**
    * Realistic multi-stage aerial firework burst:
@@ -605,6 +469,7 @@ class FireworksAudioEngine {
     // Dedicated Titanium Sharp Crack / Salute acoustics
     if (kind === "salute") {
       this.playSaluteCrack(ctx, panner, panX, now, size, airCutoffFactor);
+      this.playBayfrontRollingThunder(ctx, panX, now, size * 1.15, true);
       return;
     }
 
@@ -769,6 +634,9 @@ class FireworksAudioEngine {
     } else if (kind === "peony" || kind === "chrysanthemum") {
       this.playCrackleCluster(panX, 14, speedDelay + 0.22, 0.68 * size, 1.05);
     }
+
+    // Layer 6: 3D Wide Stereo Stadium Echo & Rolling Bayfront Thunder
+    this.playBayfrontRollingThunder(ctx, panX, now, size, isHeavy);
   }
 
   /**
@@ -864,9 +732,124 @@ class FireworksAudioEngine {
     thGain.connect(panner);
     thunder.start(now, Math.random() * 1.2, 2.3);
 
-    // 5. Crisp outdoor building/harbor slap-back crack echoes (+135ms & +275ms)
-    this.playSecondarySnap(panX * -0.55, 0.135 + Math.random() * 0.025, 0.42 * size);
-    this.playSecondarySnap(panX * 0.35, 0.275 + Math.random() * 0.035, 0.22 * size);
+    // 5. Wide 3D stadium / bayfront L <-> R slap-back crack echoes (+130ms, +270ms, +440ms)
+    this.playSecondarySnap(panX * -0.78, 0.13 + Math.random() * 0.025, 0.46 * size);
+    this.playSecondarySnap(panX * 0.62, 0.27 + Math.random() * 0.035, 0.28 * size);
+    this.playSecondarySnap(panX * -0.45, 0.44 + Math.random() * 0.04, 0.16 * size);
+  }
+
+  /**
+   * 3D Wide Stereo Stadium Echo & Rolling Bayfront Thunder:
+   * Bounces warm, deep thunder swells across the opposite stereo field like
+   * aerial shells reverberating off a waterfront skyline & stadium bowl.
+   */
+  private playBayfrontRollingThunder(
+    ctx: AudioContext,
+    originPanX: number,
+    burstTime: number,
+    size: number,
+    isHeavy: boolean
+  ) {
+    if (!this.dryBus || !this.reverbNode || !this.brownBuffer || !this.pinkBuffer) return;
+
+    // Anchor cross-channel reflection opposite the explosion (or wide L/R if centered)
+    const dir =
+      Math.abs(originPanX) > 0.12 ? -Math.sign(originPanX) : Math.random() < 0.5 ? -1 : 1;
+    const wave1Pan = Math.max(-0.92, Math.min(0.92, dir * (0.58 + Math.random() * 0.28)));
+    const wave2StartPan = Math.max(-0.92, Math.min(0.92, -dir * (0.45 + Math.random() * 0.35)));
+    const wave2EndPan = Math.max(-0.92, Math.min(0.92, dir * (0.55 + Math.random() * 0.3)));
+
+    // Wave 1: Distant skyline / stadium-wall reflection swell (+230ms–320ms, opposite ear)
+    const w1Start = burstTime + 0.23 + Math.random() * 0.09;
+    const w1Dur = (isHeavy ? 1.75 : 1.35) * Math.min(1.25, size);
+    const w1Panner = this.createPanner(ctx, wave1Pan);
+    w1Panner.connect(this.dryBus);
+
+    const w1Verb = ctx.createGain();
+    w1Verb.gain.setValueAtTime(0.55, w1Start);
+    w1Panner.connect(w1Verb);
+    w1Verb.connect(this.reverbNode);
+
+    const w1Src = ctx.createBufferSource();
+    w1Src.buffer = this.pinkBuffer;
+    const w1Lp = ctx.createBiquadFilter();
+    w1Lp.type = "lowpass";
+    w1Lp.frequency.setValueAtTime(320 + Math.random() * 75, w1Start);
+    w1Lp.frequency.exponentialRampToValueAtTime(64, w1Start + w1Dur);
+    w1Lp.Q.setValueAtTime(0.75, w1Start);
+
+    const w1Gain = ctx.createGain();
+    const w1Peak = (isHeavy ? 0.32 : 0.22) * size;
+    w1Gain.gain.setValueAtTime(0.0001, w1Start);
+    w1Gain.gain.linearRampToValueAtTime(w1Peak, w1Start + 0.14);
+    w1Gain.gain.exponentialRampToValueAtTime(0.0001, w1Start + w1Dur);
+
+    w1Src.connect(w1Lp);
+    w1Lp.connect(w1Gain);
+    w1Gain.connect(w1Panner);
+    w1Src.start(w1Start, Math.random() * 1.2, w1Dur + 0.08);
+
+    // Wave 2: Sweeping stereo bayfront rolling thunder (+520ms–680ms, pans across the sky)
+    const w2Start = burstTime + 0.52 + Math.random() * 0.16;
+    const w2Dur = (isHeavy ? 2.55 : 1.95) * Math.min(1.25, size);
+    const w2StartClamped = Math.max(-0.85, Math.min(0.85, wave2StartPan));
+    const w2EndClamped = Math.max(-0.85, Math.min(0.85, wave2EndPan));
+    const w2Panner = this.createPanner(ctx, w2StartClamped);
+    if ("pan" in w2Panner) {
+      const stereo = w2Panner as StereoPannerNode;
+      stereo.pan.setValueAtTime(w2StartClamped, w2Start);
+      stereo.pan.linearRampToValueAtTime(w2EndClamped, w2Start + w2Dur * 0.78);
+    }
+    w2Panner.connect(this.dryBus);
+
+    const w2Verb = ctx.createGain();
+    w2Verb.gain.setValueAtTime(0.65, w2Start);
+    w2Panner.connect(w2Verb);
+    w2Verb.connect(this.reverbNode);
+
+    const w2Src = ctx.createBufferSource();
+    w2Src.buffer = this.brownBuffer;
+    const w2Lp = ctx.createBiquadFilter();
+    w2Lp.type = "lowpass";
+    w2Lp.frequency.setValueAtTime(195 + Math.random() * 45, w2Start);
+    w2Lp.frequency.exponentialRampToValueAtTime(44, w2Start + w2Dur);
+
+    const w2Gain = ctx.createGain();
+    const w2Peak = (isHeavy ? 0.54 : 0.36) * size;
+    w2Gain.gain.setValueAtTime(0.0001, w2Start);
+    w2Gain.gain.linearRampToValueAtTime(w2Peak, w2Start + 0.24);
+    w2Gain.gain.exponentialRampToValueAtTime(w2Peak * 0.42, w2Start + w2Dur * 0.52);
+    w2Gain.gain.exponentialRampToValueAtTime(0.0001, w2Start + w2Dur);
+
+    w2Src.connect(w2Lp);
+    w2Lp.connect(w2Gain);
+    w2Gain.connect(w2Panner);
+    w2Src.start(w2Start, Math.random() * 1.4, w2Dur + 0.1);
+
+    // Wave 3 (Heavy shells & Titanium Salutes): Deep lingering harbor sub-roll (+960ms–1.18s)
+    if (isHeavy) {
+      const w3Start = burstTime + 0.96 + Math.random() * 0.22;
+      const w3Dur = 2.45 * Math.min(1.2, size);
+      const w3Panner = this.createPanner(ctx, wave1Pan * -0.72);
+      w3Panner.connect(this.dryBus);
+
+      const w3Src = ctx.createBufferSource();
+      w3Src.buffer = this.brownBuffer;
+      const w3Lp = ctx.createBiquadFilter();
+      w3Lp.type = "lowpass";
+      w3Lp.frequency.setValueAtTime(135, w3Start);
+      w3Lp.frequency.exponentialRampToValueAtTime(38, w3Start + w3Dur);
+
+      const w3Gain = ctx.createGain();
+      w3Gain.gain.setValueAtTime(0.0001, w3Start);
+      w3Gain.gain.linearRampToValueAtTime(0.38 * size, w3Start + 0.32);
+      w3Gain.gain.exponentialRampToValueAtTime(0.0001, w3Start + w3Dur);
+
+      w3Src.connect(w3Lp);
+      w3Lp.connect(w3Gain);
+      w3Gain.connect(w3Panner);
+      w3Src.start(w3Start, Math.random() * 1.5, w3Dur + 0.1);
+    }
   }
 
   /**
