@@ -1,0 +1,6 @@
+{
+  "name": "Midnight 2027",
+  "description": "Celebrate New Year 2027 with a live world-city countdown, grandiose interactive fireworks with realistic sound effects, and personalized AI wishes ready to share on social media.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
