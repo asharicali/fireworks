@@ -1,5 +1,9 @@
 import { useEffect, useImperativeHandle, useRef, forwardRef } from "react";
-import { fireworksAudio, type ShellAudioKind } from "../lib/fireworksAudio";
+import {
+  fireworksAudio,
+  type LaunchAudioProfile,
+  type ShellAudioKind,
+} from "../lib/fireworksAudio";
 
 export interface FireworksCanvasHandle {
   launchBurst: (count?: number) => void;
@@ -13,6 +17,13 @@ interface FireworksCanvasProps {
   reducedMotion: boolean;
   onSkyInteract?: () => void;
 }
+
+type RocketTailKind =
+  | "comet"
+  | "goldGlitter"
+  | "silverScreamer"
+  | "tourbillon"
+  | "crackleTail";
 
 interface Star {
   x: number;
@@ -33,6 +44,7 @@ interface Rocket {
   color: string;
   secondaryColor: string;
   kind: ShellAudioKind;
+  tailKind: RocketTailKind;
   scale: number;
   trail: Array<{ x: number; y: number }>;
   wobblePhase: number;
@@ -56,6 +68,10 @@ interface Particle {
   crossette: boolean;
   willow: boolean;
   glitter: boolean;
+  swim?: boolean;
+  swimPhase?: number;
+  crackleBomb?: boolean;
+  sparkleDust?: boolean;
 }
 
 interface SmokePuff {
@@ -74,6 +90,16 @@ interface FlashGlow {
   y: number;
   r: number;
   alpha: number;
+  color: string;
+}
+
+interface ShockwaveRing {
+  x: number;
+  y: number;
+  r: number;
+  maxR: number;
+  alpha: number;
+  lineWidth: number;
   color: string;
 }
 
@@ -99,18 +125,52 @@ const PALETTES: Array<{ primary: string; secondary: string; rgb: string }> = [
 
 const SHELL_TYPES: ShellAudioKind[] = [
   "chrysanthemum",
-  "chrysanthemum",
   "peony",
-  "willow",
   "willow",
   "brocade",
   "crossette",
   "palm",
   "doubleRing",
+  "salute",
+  "salute",
+  "kamuro",
+  "strobe",
+  "tourbillon",
+  "crackle",
 ];
 
 function rand(min: number, max: number) {
   return min + Math.random() * (max - min);
+}
+
+function resolveLaunchProfileAndTail(kind: ShellAudioKind): {
+  profile: LaunchAudioProfile;
+  tailKind: RocketTailKind;
+} {
+  if (kind === "salute") {
+    return { profile: "screamer", tailKind: "silverScreamer" };
+  }
+  if (kind === "tourbillon") {
+    return { profile: "spinnerTail", tailKind: "tourbillon" };
+  }
+  if (kind === "kamuro" || kind === "brocade" || kind === "willow") {
+    return { profile: "hissTail", tailKind: "goldGlitter" };
+  }
+  if (kind === "crackle") {
+    return {
+      profile: Math.random() < 0.55 ? "whistle" : "hissTail",
+      tailKind: "crackleTail",
+    };
+  }
+  if (kind === "strobe" || kind === "doubleRing") {
+    return Math.random() < 0.55
+      ? { profile: "whistle", tailKind: "silverScreamer" }
+      : { profile: "hissTail", tailKind: "goldGlitter" };
+  }
+  if (Math.random() < 0.3) {
+    return { profile: "whistle", tailKind: "silverScreamer" };
+  }
+  return { profile: "mortar", tailKind: "comet" };
 }
 
 export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvasProps>(
@@ -130,6 +190,7 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
     const particlesRef = useRef<Particle[]>([]);
     const smokesRef = useRef<SmokePuff[]>([]);
     const glowsRef = useRef<FlashGlow[]>([]);
+    const shockwavesRef = useRef<ShockwaveRing[]>([]);
     const ripplesRef = useRef<ClickRipple[]>([]);
     const finaleTimersRef = useRef<number[]>([]);
     const spawnRocketRef = useRef<
@@ -153,24 +214,33 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
         for (let i = 0; i < count; i++) {
           const delay = i * 160 + Math.random() * 90;
           const timer = window.setTimeout(() => {
-            const xRatio = count === 1 ? 0.5 : 0.14 + (0.72 * i) / Math.max(1, count - 1) + rand(-0.06, 0.06);
-            spawnRocketRef.current(xRatio, rand(0.16, 0.4), undefined, rand(1.0, 1.32));
+            const xRatio =
+              count === 1
+                ? 0.5
+                : 0.14 + (0.72 * i) / Math.max(1, count - 1) + rand(-0.06, 0.06);
+            const forcedKind: ShellAudioKind | undefined =
+              i === count - 1 && count >= 3 ? "salute" : undefined;
+            spawnRocketRef.current(xRatio, rand(0.16, 0.4), forcedKind, rand(1.04, 1.36));
           }, delay);
           finaleTimersRef.current.push(timer);
         }
       },
       launchFinale: () => {
-        // Choreographed 7.5-second multi-wave grand finale barrage
-        const waves: Array<{ delay: number; count: number; spread?: "fan" | "center" | "crown" }> = [
+        // Choreographed 7.5-second multi-wave grand finale barrage with Screamer Salutes & Specialty Shells
+        const waves: Array<{
+          delay: number;
+          count: number;
+          spread?: "fan" | "center" | "crown" | "saluteWall" | "specialty";
+        }> = [
           { delay: 0, count: 3, spread: "fan" },
-          { delay: 550, count: 4, spread: "fan" },
-          { delay: 1150, count: 5, spread: "fan" },
-          { delay: 1850, count: 4, spread: "center" },
-          { delay: 2500, count: 6, spread: "fan" },
-          { delay: 3300, count: 5, spread: "crown" },
-          { delay: 4200, count: 6, spread: "fan" },
-          { delay: 5100, count: 7, spread: "fan" },
-          { delay: 6200, count: 5, spread: "crown" },
+          { delay: 550, count: 4, spread: "specialty" },
+          { delay: 1200, count: 5, spread: "fan" },
+          { delay: 1880, count: 4, spread: "center" },
+          { delay: 2550, count: 5, spread: "specialty" },
+          { delay: 3350, count: 5, spread: "crown" },
+          { delay: 4250, count: 6, spread: "fan" },
+          { delay: 5150, count: 6, spread: "crown" },
+          { delay: 6150, count: 5, spread: "saluteWall" },
         ];
 
         waves.forEach((wave) => {
@@ -184,17 +254,35 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
                 let scale = rand(1.05, 1.42);
 
                 if (wave.spread === "fan") {
-                  xRatio = 0.1 + (0.8 * i) / Math.max(1, wave.count - 1) + rand(-0.03, 0.03);
+                  xRatio =
+                    0.1 + (0.8 * i) / Math.max(1, wave.count - 1) + rand(-0.03, 0.03);
                   yRatio = rand(0.16, 0.36);
                 } else if (wave.spread === "center") {
                   xRatio = rand(0.32, 0.68);
                   yRatio = rand(0.14, 0.28);
-                  kind = "doubleRing";
+                  kind = i % 2 === 0 ? "doubleRing" : "strobe";
+                } else if (wave.spread === "specialty") {
+                  xRatio =
+                    0.14 + (0.72 * i) / Math.max(1, wave.count - 1) + rand(-0.03, 0.03);
+                  yRatio = rand(0.16, 0.34);
+                  const specialtyPool: ShellAudioKind[] = [
+                    "tourbillon",
+                    "crackle",
+                    "strobe",
+                    "kamuro",
+                  ];
+                  kind = specialtyPool[i % specialtyPool.length];
+                  scale = rand(1.15, 1.38);
                 } else if (wave.spread === "crown") {
-                  xRatio = 0.18 + (0.64 * i) / Math.max(1, wave.count - 1);
+                  xRatio = 0.16 + (0.68 * i) / Math.max(1, wave.count - 1);
                   yRatio = rand(0.14, 0.25);
-                  kind = i % 2 === 0 ? "willow" : "brocade";
-                  scale = 1.4;
+                  kind = i % 2 === 0 ? "kamuro" : "brocade";
+                  scale = 1.42;
+                } else if (wave.spread === "saluteWall") {
+                  xRatio = 0.14 + (0.72 * i) / Math.max(1, wave.count - 1);
+                  yRatio = rand(0.14, 0.26);
+                  kind = "salute";
+                  scale = 1.42;
                 }
 
                 spawnRocketRef.current(xRatio, yRatio, kind, scale);
@@ -246,7 +334,12 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
             baseAlpha: rand(0.2, 0.78),
             phase: Math.random() * Math.PI * 2,
             speed: rand(0.6, 2.2),
-            tint: Math.random() < 0.25 ? "#F5D08A" : Math.random() < 0.4 ? "#DBEAFE" : "#FFF7E6",
+            tint:
+              Math.random() < 0.25
+                ? "#F5D08A"
+                : Math.random() < 0.4
+                  ? "#DBEAFE"
+                  : "#FFF7E6",
           });
         }
         starsRef.current = nextStars;
@@ -278,47 +371,206 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
       resize();
       window.addEventListener("resize", resize);
 
+      const pushParticle = (p: Particle) => {
+        if (particlesRef.current.length < 2600) {
+          particlesRef.current.push(p);
+        }
+      };
+
       const explode = (rocket: Rocket) => {
         const w = widthRef.current || 1;
         const h = heightRef.current || 1;
         const panX = (rocket.x / w) * 2 - 1;
         const distanceNorm = Math.max(0.1, Math.min(1, 1 - rocket.y / (h * 0.78)));
-        const paletteMatch = PALETTES.find((p) => p.primary === rocket.color) || PALETTES[0];
+        const paletteMatch =
+          PALETTES.find((p) => p.primary === rocket.color) || PALETTES[0];
 
         fireworksAudio.playExplosion(panX, rocket.scale, rocket.kind, distanceNorm);
 
-        // Horizon flash bloom
+        // Horizon flash bloom (extra blinding silver-white flash for Titanium Salute)
         glowsRef.current.push({
           x: rocket.x,
           y: rocket.y,
-          r: 220 * rocket.scale,
-          alpha: 0.34,
-          color: paletteMatch.rgb,
+          r: (rocket.kind === "salute" ? 340 : 220) * rocket.scale,
+          alpha: rocket.kind === "salute" ? 0.68 : 0.34,
+          color: rocket.kind === "salute" ? "245, 250, 255" : paletteMatch.rgb,
         });
 
-        // Subtle atmospheric smoke clouds illuminated by explosion
-        for (let i = 0; i < 3; i++) {
-          smokesRef.current.push({
-            x: rocket.x + rand(-22, 22),
-            y: rocket.y + rand(-18, 18),
-            vx: rand(-0.22, 0.22),
-            vy: rand(-0.18, 0.08),
-            r: rand(36, 72) * rocket.scale,
-            alpha: rand(0.08, 0.14),
-            decay: rand(0.0022, 0.0038),
-            color: paletteMatch.rgb,
+        // Expanding shockwave ring on Titanium Salute & Double Ring
+        if (rocket.kind === "salute" || rocket.kind === "doubleRing") {
+          shockwavesRef.current.push({
+            x: rocket.x,
+            y: rocket.y,
+            r: 8,
+            maxR: (rocket.kind === "salute" ? 195 : 135) * rocket.scale,
+            alpha: rocket.kind === "salute" ? 0.92 : 0.55,
+            lineWidth: rocket.kind === "salute" ? 3.2 : 1.8,
+            color: rocket.kind === "salute" ? "255, 255, 255" : paletteMatch.rgb,
           });
         }
 
-        const pushParticle = (p: Particle) => {
-          if (particlesRef.current.length < 2400) {
-            particlesRef.current.push(p);
-          }
-        };
+        // Subtle atmospheric smoke clouds illuminated by explosion
+        const smokeCount = rocket.kind === "salute" ? 5 : 3;
+        for (let i = 0; i < smokeCount; i++) {
+          smokesRef.current.push({
+            x: rocket.x + rand(-24, 24),
+            y: rocket.y + rand(-20, 20),
+            vx: rand(-0.24, 0.24),
+            vy: rand(-0.18, 0.08),
+            r: rand(38, 76) * rocket.scale,
+            alpha: rocket.kind === "salute" ? rand(0.14, 0.22) : rand(0.08, 0.14),
+            decay: rand(0.0022, 0.0038),
+            color: rocket.kind === "salute" ? "230, 240, 255" : paletteMatch.rgb,
+          });
+        }
 
         const baseSpeed = 4.6 * rocket.scale;
 
-        if (rocket.kind === "chrysanthemum") {
+        if (rocket.kind === "salute") {
+          // Blinding Titanium Salute: ultra-fast razor titanium needles + diamond flash sparks
+          const needleCount = Math.floor(86 * rocket.scale);
+          for (let i = 0; i < needleCount; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = baseSpeed * rand(0.75, 1.58);
+            const isCore = i < 24;
+            pushParticle({
+              x: rocket.x,
+              y: rocket.y,
+              prevX: rocket.x,
+              prevY: rocket.y,
+              vx: Math.cos(angle) * (isCore ? speed * 0.45 : speed),
+              vy: Math.sin(angle) * (isCore ? speed * 0.45 : speed),
+              color: isCore
+                ? "#FFFFFF"
+                : Math.random() < 0.72
+                  ? "#F0F9FF"
+                  : "#E2E8F0",
+              alpha: 1,
+              decay: isCore ? rand(0.045, 0.068) : rand(0.022, 0.036),
+              gravity: 0.032,
+              drag: 0.962,
+              size: isCore ? rand(2.8, 4.2) : rand(1.6, 2.5),
+              strobe: true,
+              strobePhase: rand(0, 14),
+              crossette: false,
+              willow: false,
+              glitter: true,
+            });
+          }
+        } else if (rocket.kind === "kamuro") {
+          // El Grande Weeping Golden/Silver Kamuro Crown with heavy diamond sparkle tails
+          const count = Math.floor(135 * rocket.scale);
+          for (let i = 0; i < count; i++) {
+            const angle = (Math.PI * 2 * i) / count + rand(-0.04, 0.04);
+            const speed = baseSpeed * rand(0.55, 1.15);
+            const isSilverTip = i % 5 === 0;
+            pushParticle({
+              x: rocket.x,
+              y: rocket.y,
+              prevX: rocket.x,
+              prevY: rocket.y,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed - 0.55,
+              color: isSilverTip
+                ? "#FFFDF5"
+                : Math.random() < 0.65
+                  ? "#F5C45E"
+                  : "#FDE68A",
+              alpha: 1,
+              decay: rand(0.0052, 0.0088),
+              gravity: 0.074,
+              drag: 0.985,
+              size: rand(1.9, 2.9),
+              strobe: Math.random() < 0.4,
+              strobePhase: rand(0, 16),
+              crossette: false,
+              willow: true,
+              glitter: true,
+            });
+          }
+        } else if (rocket.kind === "strobe") {
+          // Vivid Glitter Strobe Peony (intense rapid camera-flash twinkles)
+          const count = Math.floor(118 * rocket.scale);
+          for (let i = 0; i < count; i++) {
+            const theta = Math.random() * Math.PI * 2;
+            const r = Math.pow(Math.random(), 0.42);
+            const speed = baseSpeed * 1.14 * r;
+            pushParticle({
+              x: rocket.x,
+              y: rocket.y,
+              prevX: rocket.x,
+              prevY: rocket.y,
+              vx: Math.cos(theta) * speed,
+              vy: Math.sin(theta) * speed,
+              color: Math.random() < 0.48 ? "#FFFFFF" : rocket.color,
+              alpha: 1,
+              decay: rand(0.0085, 0.0145),
+              gravity: 0.036,
+              drag: 0.975,
+              size: rand(2.1, 3.2),
+              strobe: true,
+              strobePhase: rand(0, 20),
+              crossette: false,
+              willow: false,
+              glitter: true,
+            });
+          }
+        } else if (rocket.kind === "tourbillon") {
+          // Specialty Whistling Bees / Swimming Fish Swarm (erratic wriggling luminous tails)
+          const count = Math.floor(38 * rocket.scale);
+          for (let i = 0; i < count; i++) {
+            const angle = (Math.PI * 2 * i) / count + rand(-0.15, 0.15);
+            const speed = baseSpeed * rand(0.7, 1.15);
+            pushParticle({
+              x: rocket.x,
+              y: rocket.y,
+              prevX: rocket.x,
+              prevY: rocket.y,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed,
+              color: i % 2 === 0 ? "#FFF7E6" : rocket.color,
+              alpha: 1,
+              decay: rand(0.011, 0.016),
+              gravity: 0.018,
+              drag: 0.988,
+              size: rand(2.2, 3.1),
+              strobe: false,
+              strobePhase: 0,
+              crossette: false,
+              willow: true,
+              glitter: true,
+              swim: true,
+              swimPhase: rand(0, Math.PI * 2),
+            });
+          }
+        } else if (rocket.kind === "crackle") {
+          // Dragon-Egg Popping Flowers: stars fly out then pop into crackling diamond micro-bursts
+          const count = Math.floor(34 * rocket.scale);
+          for (let i = 0; i < count; i++) {
+            const angle = (Math.PI * 2 * i) / count + rand(-0.08, 0.08);
+            const speed = baseSpeed * rand(0.68, 1.14);
+            pushParticle({
+              x: rocket.x,
+              y: rocket.y,
+              prevX: rocket.x,
+              prevY: rocket.y,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed,
+              color: Math.random() < 0.5 ? rocket.color : "#F5D08A",
+              alpha: 1,
+              decay: rand(0.022, 0.03),
+              gravity: 0.044,
+              drag: 0.982,
+              size: rand(2.4, 3.2),
+              strobe: false,
+              strobePhase: 0,
+              crossette: false,
+              willow: false,
+              glitter: true,
+              crackleBomb: true,
+            });
+          }
+        } else if (rocket.kind === "chrysanthemum") {
           const count = Math.floor(110 * rocket.scale);
           for (let i = 0; i < count; i++) {
             const angle = (Math.PI * 2 * i) / count + rand(-0.04, 0.04);
@@ -341,7 +593,7 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
               strobePhase: rand(0, 10),
               crossette: false,
               willow: false,
-              glitter: Math.random() < 0.22,
+              glitter: Math.random() < 0.25,
             });
           }
         } else if (rocket.kind === "peony") {
@@ -357,7 +609,12 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
               prevY: rocket.y,
               vx: Math.cos(theta) * speed,
               vy: Math.sin(theta) * speed,
-              color: r < 0.45 ? "#FFF7E6" : Math.random() < 0.72 ? rocket.color : rocket.secondaryColor,
+              color:
+                r < 0.45
+                  ? "#FFF7E6"
+                  : Math.random() < 0.72
+                    ? rocket.color
+                    : rocket.secondaryColor,
               alpha: 1,
               decay: rand(0.014, 0.022),
               gravity: 0.048,
@@ -367,7 +624,7 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
               strobePhase: rand(0, 12),
               crossette: false,
               willow: false,
-              glitter: Math.random() < 0.3,
+              glitter: Math.random() < 0.32,
             });
           }
         } else if (rocket.kind === "willow") {
@@ -546,12 +803,14 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
         const dy = Math.max(120, startY - ty);
         const vy = -Math.sqrt(2 * gravity * dy);
         const flightFrames = Math.abs(vy) / gravity;
+        const flightSeconds = flightFrames / 60;
         const vx = (tx - startX) / Math.max(18, flightFrames);
 
         const palette = PALETTES[Math.floor(Math.random() * PALETTES.length)];
         const kind =
           forcedKind || SHELL_TYPES[Math.floor(Math.random() * SHELL_TYPES.length)];
-        const scale = forcedScale || rand(0.88, 1.3);
+        const scale = forcedScale || rand(0.92, 1.34);
+        const { profile, tailKind } = resolveLaunchProfileAndTail(kind);
 
         rocketsRef.current.push({
           x: startX,
@@ -562,25 +821,26 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
           color: palette.primary,
           secondaryColor: palette.secondary,
           kind,
+          tailKind,
           scale,
           trail: [],
           wobblePhase: Math.random() * Math.PI * 2,
         });
 
-        fireworksAudio.playLaunch((startX / w) * 2 - 1, scale);
+        fireworksAudio.playLaunch((startX / w) * 2 - 1, scale, profile, flightSeconds);
       };
 
       spawnRocketRef.current = spawnRocket;
 
-      // Opening welcoming golden volley
+      // Opening welcoming golden & specialty volley
       const introTimer1 = window.setTimeout(() => {
-        spawnRocket(0.28, 0.28, "willow", 1.15);
+        spawnRocket(0.28, 0.28, "kamuro", 1.18);
       }, 280);
       const introTimer2 = window.setTimeout(() => {
-        spawnRocket(0.72, 0.26, "chrysanthemum", 1.18);
+        spawnRocket(0.72, 0.26, "strobe", 1.18);
       }, 620);
       const introTimer3 = window.setTimeout(() => {
-        spawnRocket(0.5, 0.2, "brocade", 1.32);
+        spawnRocket(0.5, 0.2, "salute", 1.28);
       }, 980);
 
       let lastFrame = performance.now();
@@ -640,13 +900,13 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
           ctx.fill();
         }
 
-        // Additive lighting for rockets, blooms, and sparks
+        // Additive lighting for rockets, shockwaves, blooms, and sparks
         ctx.globalCompositeOperation = "lighter";
 
         // Burst sky glow & subtle water reflection shimmer
         for (let i = glowsRef.current.length - 1; i >= 0; i--) {
           const g = glowsRef.current[i];
-          g.alpha -= 0.015 * dt;
+          g.alpha -= 0.017 * dt;
           if (g.alpha <= 0.005) {
             glowsRef.current.splice(i, 1);
             continue;
@@ -667,6 +927,22 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
           rGrad.addColorStop(1, `rgba(${g.color}, 0)`);
           ctx.fillStyle = rGrad;
           ctx.fillRect(g.x - g.r, waterLine, g.r * 2, h - waterLine);
+        }
+
+        // Expanding titanium salute & double-ring shockwaves
+        for (let i = shockwavesRef.current.length - 1; i >= 0; i--) {
+          const sw = shockwavesRef.current[i];
+          sw.r += (sw.maxR - sw.r) * 0.16 * dt + 2.4 * dt;
+          sw.alpha -= 0.042 * dt;
+          if (sw.alpha <= 0.01) {
+            shockwavesRef.current.splice(i, 1);
+            continue;
+          }
+          ctx.strokeStyle = `rgba(${sw.color}, ${sw.alpha})`;
+          ctx.lineWidth = Math.max(0.8, sw.lineWidth * sw.alpha);
+          ctx.beginPath();
+          ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+          ctx.stroke();
         }
 
         // Tactile golden click-ring ripples
@@ -690,21 +966,137 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
           ctx.fill();
         }
 
-        // Rising rockets
+        // Rising rockets with specialized pyrotechnic tails
         for (let i = rocketsRef.current.length - 1; i >= 0; i--) {
           const r = rocketsRef.current[i];
           r.trail.push({ x: r.x, y: r.y });
-          if (r.trail.length > 14) r.trail.shift();
+          const maxTrail =
+            r.tailKind === "goldGlitter" || r.tailKind === "silverScreamer" ? 20 : 15;
+          if (r.trail.length > maxTrail) r.trail.shift();
 
-          r.wobblePhase += 0.26 * dt;
-          r.x += (r.vx + Math.sin(r.wobblePhase) * 0.2) * dt;
+          const wobbleSpeed =
+            r.tailKind === "tourbillon"
+              ? 0.58
+              : r.tailKind === "silverScreamer"
+                ? 0.72
+                : 0.26;
+          const wobbleAmp =
+            r.tailKind === "tourbillon"
+              ? 2.35
+              : r.tailKind === "silverScreamer"
+                ? 1.15
+                : 0.2;
+
+          r.wobblePhase += wobbleSpeed * dt;
+          r.x += (r.vx + Math.sin(r.wobblePhase) * wobbleAmp) * dt;
           r.y += r.vy * dt;
           r.vy += 0.145 * dt;
 
-          // Draw incandescent tail
+          // Shed live rising tail embers & specialty ascent sparks
+          if (!reducedRef.current && particlesRef.current.length < 2350) {
+            if (r.tailKind === "goldGlitter" && Math.random() < 0.72) {
+              pushParticle({
+                x: r.x + rand(-1.5, 1.5),
+                y: r.y + rand(-1.5, 1.5),
+                prevX: r.x,
+                prevY: r.y,
+                vx: rand(-0.65, 0.65),
+                vy: rand(0.25, 1.2),
+                color: Math.random() < 0.65 ? "#F5C45E" : "#FFF7E6",
+                alpha: 0.9,
+                decay: rand(0.026, 0.044),
+                gravity: 0.042,
+                drag: 0.97,
+                size: rand(1.1, 1.9),
+                strobe: Math.random() < 0.4,
+                strobePhase: rand(0, 12),
+                crossette: false,
+                willow: false,
+                glitter: true,
+                sparkleDust: true,
+              });
+            } else if (r.tailKind === "silverScreamer" && Math.random() < 0.8) {
+              pushParticle({
+                x: r.x,
+                y: r.y,
+                prevX: r.x,
+                prevY: r.y,
+                vx: rand(-0.9, 0.9),
+                vy: rand(0.6, 1.7),
+                color: Math.random() < 0.7 ? "#F0F9FF" : "#FFFFFF",
+                alpha: 0.95,
+                decay: rand(0.045, 0.075),
+                gravity: 0.028,
+                drag: 0.95,
+                size: rand(1.1, 1.8),
+                strobe: true,
+                strobePhase: rand(0, 14),
+                crossette: false,
+                willow: false,
+                glitter: false,
+                sparkleDust: true,
+              });
+            } else if (r.tailKind === "tourbillon") {
+              // Spinning tangential sparks thrown sideways off corkscrew ascent
+              const spinAngle = r.wobblePhase * 1.4;
+              pushParticle({
+                x: r.x,
+                y: r.y,
+                prevX: r.x,
+                prevY: r.y,
+                vx: Math.cos(spinAngle) * rand(1.5, 2.7),
+                vy: Math.sin(spinAngle) * rand(0.6, 1.3) + 0.4,
+                color: Math.random() < 0.55 ? r.color : "#FFF7E6",
+                alpha: 0.92,
+                decay: rand(0.036, 0.056),
+                gravity: 0.032,
+                drag: 0.96,
+                size: rand(1.2, 2.0),
+                strobe: true,
+                strobePhase: rand(0, 10),
+                crossette: false,
+                willow: false,
+                glitter: false,
+                sparkleDust: true,
+              });
+            } else if (r.tailKind === "crackleTail" && Math.random() < 0.55) {
+              pushParticle({
+                x: r.x + rand(-2, 2),
+                y: r.y + rand(-2, 2),
+                prevX: r.x,
+                prevY: r.y,
+                vx: rand(-1.2, 1.2),
+                vy: rand(-0.4, 1.2),
+                color: Math.random() < 0.5 ? "#FFF7E6" : "#FB923C",
+                alpha: 0.92,
+                decay: rand(0.04, 0.068),
+                gravity: 0.038,
+                drag: 0.94,
+                size: rand(1.3, 2.1),
+                strobe: true,
+                strobePhase: rand(0, 12),
+                crossette: false,
+                willow: false,
+                glitter: false,
+                sparkleDust: true,
+              });
+            }
+          }
+
+          // Draw incandescent tail ribbon
           if (r.trail.length > 1) {
-            ctx.strokeStyle = "rgba(255, 232, 184, 0.7)";
-            ctx.lineWidth = 2.1;
+            ctx.strokeStyle =
+              r.tailKind === "silverScreamer"
+                ? "rgba(235, 248, 255, 0.88)"
+                : r.tailKind === "goldGlitter"
+                  ? "rgba(245, 200, 105, 0.85)"
+                  : r.tailKind === "tourbillon"
+                    ? "rgba(255, 240, 200, 0.82)"
+                    : "rgba(255, 232, 184, 0.72)";
+            ctx.lineWidth =
+              r.tailKind === "goldGlitter" || r.tailKind === "silverScreamer"
+                ? 2.7
+                : 2.1;
             ctx.beginPath();
             ctx.moveTo(r.trail[0].x, r.trail[0].y);
             for (let t = 1; t < r.trail.length; t++) {
@@ -714,9 +1106,15 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
           }
 
           // Bright rocket head
-          ctx.fillStyle = "#FFF7E6";
+          ctx.fillStyle = r.tailKind === "silverScreamer" ? "#FFFFFF" : "#FFF7E6";
           ctx.beginPath();
-          ctx.arc(r.x, r.y, 2.5, 0, Math.PI * 2);
+          ctx.arc(
+            r.x,
+            r.y,
+            r.tailKind === "silverScreamer" ? 3.0 : 2.5,
+            0,
+            Math.PI * 2
+          );
           ctx.fill();
 
           if (r.vy >= -0.45 || r.y <= r.targetY) {
@@ -725,12 +1123,23 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
           }
         }
 
-        // Burst particles
-        const nextCrossettes: Particle[] = [];
+        // Burst particles + secondary micro-effects
+        const spawnedSecondary: Particle[] = [];
         for (let i = particlesRef.current.length - 1; i >= 0; i--) {
           const p = particlesRef.current[i];
           p.prevX = p.x;
           p.prevY = p.y;
+
+          // Darting tourbillon fish/bees wriggling steering
+          if (p.swim) {
+            p.swimPhase = (p.swimPhase ?? 0) + 0.45 * dt;
+            const speed = Math.hypot(p.vx, p.vy) || 1;
+            const nx = -p.vy / speed;
+            const ny = p.vx / speed;
+            const wiggle = Math.sin(p.swimPhase) * 0.34 * dt;
+            p.vx += nx * wiggle;
+            p.vy += ny * wiggle;
+          }
 
           const dragFactor = Math.pow(p.drag, dt);
           p.vx *= dragFactor;
@@ -739,12 +1148,43 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
           p.y += p.vy * dt;
           p.alpha -= p.decay * dt;
 
+          // Shed delicate twinkling micro-sparkles off willow/kamuro/glitter tails
+          if (
+            !reducedRef.current &&
+            !p.sparkleDust &&
+            (p.willow || p.glitter) &&
+            p.alpha > 0.28 &&
+            Math.random() < (p.willow ? 0.14 : 0.06) &&
+            particlesRef.current.length + spawnedSecondary.length < 2450
+          ) {
+            spawnedSecondary.push({
+              x: p.x,
+              y: p.y,
+              prevX: p.x,
+              prevY: p.y,
+              vx: p.vx * 0.18 + rand(-0.4, 0.4),
+              vy: p.vy * 0.18 + rand(-0.3, 0.5),
+              color: Math.random() < 0.5 ? "#FFFFFF" : "#FDE68A",
+              alpha: p.alpha * 0.85,
+              decay: rand(0.055, 0.095),
+              gravity: 0.025,
+              drag: 0.94,
+              size: rand(0.9, 1.45),
+              strobe: true,
+              strobePhase: rand(0, 15),
+              crossette: false,
+              willow: false,
+              glitter: false,
+              sparkleDust: true,
+            });
+          }
+
           if (p.alpha <= 0.02 || p.y > h + 24) {
             if (p.crossette && p.alpha <= 0.04) {
               // Secondary 4-way crisp crossette crack
               for (let c = 0; c < 4; c++) {
                 const a = (Math.PI / 2) * c + Math.PI / 4 + rand(-0.15, 0.15);
-                nextCrossettes.push({
+                spawnedSecondary.push({
                   x: p.x,
                   y: p.y,
                   prevX: p.x,
@@ -762,6 +1202,33 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
                   crossette: false,
                   willow: false,
                   glitter: false,
+                  sparkleDust: true,
+                });
+              }
+            } else if (p.crackleBomb && p.alpha <= 0.05) {
+              // Dragon-egg popping flower mini crackle flash burst
+              for (let c = 0; c < 6; c++) {
+                const a = (Math.PI * 2 * c) / 6 + rand(-0.35, 0.35);
+                const spd = rand(1.4, 3.1);
+                spawnedSecondary.push({
+                  x: p.x,
+                  y: p.y,
+                  prevX: p.x,
+                  prevY: p.y,
+                  vx: Math.cos(a) * spd,
+                  vy: Math.sin(a) * spd,
+                  color: c % 2 === 0 ? "#FFFFFF" : "#FDE68A",
+                  alpha: 1,
+                  decay: rand(0.045, 0.075),
+                  gravity: 0.04,
+                  drag: 0.93,
+                  size: rand(1.3, 2.0),
+                  strobe: true,
+                  strobePhase: rand(0, 14),
+                  crossette: false,
+                  willow: false,
+                  glitter: false,
+                  sparkleDust: true,
                 });
               }
             }
@@ -771,8 +1238,8 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
 
           let drawAlpha = p.alpha;
           if (p.strobe) {
-            const blink = Math.sin(now * 0.028 + p.strobePhase);
-            drawAlpha = blink > -0.15 ? p.alpha : p.alpha * 0.18;
+            const blink = Math.sin(now * 0.032 + p.strobePhase);
+            drawAlpha = blink > -0.1 ? p.alpha : p.alpha * 0.14;
           }
 
           // Tapered velocity streak
@@ -785,20 +1252,23 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
           ctx.lineTo(p.x, p.y);
           ctx.stroke();
 
-          // Hot luminous tip
-          if (p.alpha > 0.35 || p.glitter) {
-            ctx.fillStyle = p.glitter && Math.random() < 0.25 ? "#FFFFFF" : p.color;
+          // Hot luminous tip / diamond sparkle flash
+          if (p.alpha > 0.32 || p.glitter || p.sparkleDust) {
+            ctx.fillStyle =
+              (p.glitter || p.sparkleDust) && Math.random() < 0.3
+                ? "#FFFFFF"
+                : p.color;
             ctx.beginPath();
-            ctx.arc(p.x, p.y, p.size * 0.52, 0, Math.PI * 2);
+            ctx.arc(p.x, p.y, p.size * 0.54, 0, Math.PI * 2);
             ctx.fill();
           }
         }
         ctx.globalAlpha = 1;
 
-        if (nextCrossettes.length > 0) {
-          for (let i = 0; i < nextCrossettes.length; i++) {
-            if (particlesRef.current.length < 2500) {
-              particlesRef.current.push(nextCrossettes[i]);
+        if (spawnedSecondary.length > 0) {
+          for (let i = 0; i < spawnedSecondary.length; i++) {
+            if (particlesRef.current.length < 2600) {
+              particlesRef.current.push(spawnedSecondary[i]);
             }
           }
         }
@@ -819,7 +1289,12 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
             if (finaleRef.current) {
               spawnRocket(rand(0.1, 0.9), rand(0.14, 0.36), undefined, rand(1.05, 1.38));
               if (Math.random() < 0.55) {
-                spawnRocket(rand(0.15, 0.85), rand(0.18, 0.42), undefined, rand(0.95, 1.25));
+                spawnRocket(
+                  rand(0.15, 0.85),
+                  rand(0.18, 0.42),
+                  undefined,
+                  rand(0.95, 1.25)
+                );
               }
               autoCooldown = rand(280, 560);
             } else if (reducedRef.current) {
@@ -834,7 +1309,12 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
                 spawnRocket(0.5 + offset, rand(0.18, 0.32), undefined, rand(1.0, 1.26));
                 autoCooldown = rand(1800, 2600);
               } else {
-                spawnRocket(rand(0.14, 0.86), rand(0.16, 0.4), undefined, rand(0.95, 1.3));
+                spawnRocket(
+                  rand(0.14, 0.86),
+                  rand(0.16, 0.4),
+                  undefined,
+                  rand(0.95, 1.34)
+                );
                 autoCooldown = rand(950, 1750);
               }
             }
