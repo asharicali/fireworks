@@ -22,13 +22,44 @@ interface WishStudioProps {
 
 type RevealPhase = "sealed" | "revealing" | "revealed";
 
-function createShuffledDeck(length: number): number[] {
+const LAST_MSG_STORAGE_KEY = "midnight2027_last_message_index";
+
+function randomInt(maxExclusive: number): number {
+  if (typeof window !== "undefined" && window.crypto?.getRandomValues) {
+    const buf = new Uint32Array(1);
+    window.crypto.getRandomValues(buf);
+    return buf[0] % maxExclusive;
+  }
+  return Math.floor(Math.random() * maxExclusive);
+}
+
+function createShuffledDeck(length: number, avoidFirst?: number | null): number[] {
   const arr = Array.from({ length }, (_, i) => i);
   for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = randomInt(i + 1);
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
+  if (
+    avoidFirst !== null &&
+    avoidFirst !== undefined &&
+    arr.length > 1 &&
+    arr[0] === avoidFirst
+  ) {
+    const swapIdx = 1 + randomInt(arr.length - 1);
+    [arr[0], arr[swapIdx]] = [arr[swapIdx], arr[0]];
+  }
   return arr;
+}
+
+function readLastMessageIndex(): number | null {
+  try {
+    const raw = window.localStorage.getItem(LAST_MSG_STORAGE_KEY);
+    if (raw === null) return null;
+    const parsed = Number.parseInt(raw, 10);
+    return Number.isNaN(parsed) ? null : parsed;
+  } catch {
+    return null;
+  }
 }
 
 export function WishStudio({
@@ -37,7 +68,7 @@ export function WishStudio({
   shareUrl,
   onMessageRevealed,
 }: WishStudioProps) {
-  const deckRef = useRef<number[]>(createShuffledDeck(TAGALOG_NEW_YEAR_MESSAGES.length));
+  const deckRef = useRef<number[] | null>(null);
   const cursorRef = useRef<number>(0);
   const timersRef = useRef<number[]>([]);
 
@@ -69,15 +100,19 @@ export function WishStudio({
     setCopied(false);
     setDeckResetNotice(false);
 
-    // Draw next unique random message from the 50-message shuffled deck
-    if (cursorRef.current >= deckRef.current.length) {
+    // Draw next unique random message from a crypto-shuffled 50-message deck
+    if (deckRef.current === null) {
+      deckRef.current = createShuffledDeck(
+        TAGALOG_NEW_YEAR_MESSAGES.length,
+        readLastMessageIndex()
+      );
+      cursorRef.current = 0;
+    } else if (cursorRef.current >= deckRef.current.length) {
       const lastIndex = deckRef.current[deckRef.current.length - 1];
-      const nextDeck = createShuffledDeck(TAGALOG_NEW_YEAR_MESSAGES.length);
-      // Avoid repeating the exact last message back-to-back
-      if (nextDeck[0] === lastIndex && nextDeck.length > 1) {
-        [nextDeck[0], nextDeck[1]] = [nextDeck[1], nextDeck[0]];
-      }
-      deckRef.current = nextDeck;
+      deckRef.current = createShuffledDeck(
+        TAGALOG_NEW_YEAR_MESSAGES.length,
+        lastIndex
+      );
       cursorRef.current = 0;
       setDeckResetNotice(true);
     }
@@ -85,6 +120,12 @@ export function WishStudio({
     const messageIdx = deckRef.current[cursorRef.current];
     const nextNumber = cursorRef.current + 1;
     cursorRef.current += 1;
+
+    try {
+      window.localStorage.setItem(LAST_MSG_STORAGE_KEY, String(messageIdx));
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
 
     // Dramatic 3-beat suspense build-up (~1.95 seconds)
     setPhase("revealing");
