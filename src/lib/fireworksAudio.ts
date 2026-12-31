@@ -375,30 +375,35 @@ class FireworksAudioEngine {
 
     // Specialized rocket ascent sound layers
     if (profile === "whistle" || profile === "screamer") {
-      // Prevent harsh whistle piling during dense finale barrages
-      if (now - this.lastWhistleAt < 0.34) return;
+      // Prevent piling during dense finale barrages
+      if (now - this.lastWhistleAt < 0.24) return;
       this.lastWhistleAt = now;
+      const isScreamer = profile === "screamer";
+      const psstDur = isScreamer
+        ? 0.17 + Math.random() * 0.04
+        : 0.13 + Math.random() * 0.04;
+      // Schedule short "psst!" right before apex so it hits "psst -> BANG/BOOM!"
+      const psstStart = now + Math.max(0, flightSeconds - psstDur - 0.025);
       this.playRocketWhistleOrScreamer(
         ctx,
         panner,
-        now,
-        ascentDur,
+        psstStart,
+        psstDur,
         size,
-        profile === "screamer"
+        isScreamer
       );
     } else if (profile === "hissTail") {
-      this.playTailSizzle(ctx, panner, now, ascentDur, size);
+      this.playTailSizzle(ctx, panner, now, Math.min(0.36, ascentDur), size);
     } else if (profile === "spinnerTail") {
       this.playTourbillonSpin(ctx, panner, now, ascentDur, size);
     }
   }
 
   /**
-   * Authentic sharp pressurized "PSSSSSST!" Rocket / Kwitis Screamer ascent:
-   * - Crisp "P-" nozzle ignition transient
-   * - High-velocity pressurized white-noise "SSSSSS" propellant jet sweeping brighter
-   * - Razor-sharp 7kHz–12kHz tweeter air-tear ending in a tight "-T" cutoff before apex
-   * Zero tonal/musical oscillator whistling.
+   * Short, razor-sharp pressurized "PSST!" timed tightly right before BANG/BOOM:
+   * - Crisp "P-" ignition snap (0–18ms)
+   * - Tight high-velocity "ssst" air-jet zip (130–210ms)
+   * - Instant "-T" cutoff leading straight into the shell crack/boom
    */
   private playRocketWhistleOrScreamer(
     ctx: AudioContext,
@@ -410,51 +415,51 @@ class FireworksAudioEngine {
   ) {
     if (!this.whiteBuffer || !this.pinkBuffer) return;
 
-    const hissDur = Math.max(0.28, Math.min(1.05, duration));
+    const hissDur = Math.max(0.12, Math.min(0.22, duration));
 
-    // 1. Sharp "P-" nozzle ignition snap (0–24ms)
+    // 1. Sharp "P-" nozzle snap (0–18ms)
     const pop = ctx.createBufferSource();
     pop.buffer = this.saluteImpulseBuffer || this.whiteBuffer;
 
     const popBp = ctx.createBiquadFilter();
     popBp.type = "bandpass";
-    popBp.frequency.setValueAtTime(isScreamer ? 2600 : 2100, now);
-    popBp.Q.setValueAtTime(1.1, now);
+    popBp.frequency.setValueAtTime(isScreamer ? 2900 : 2300, now);
+    popBp.Q.setValueAtTime(1.15, now);
 
     const popGain = ctx.createGain();
     popGain.gain.setValueAtTime(0.0001, now);
-    popGain.gain.linearRampToValueAtTime((isScreamer ? 0.34 : 0.24) * size, now + 0.002);
-    popGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.026);
+    popGain.gain.linearRampToValueAtTime((isScreamer ? 0.38 : 0.28) * size, now + 0.002);
+    popGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.02);
 
     pop.connect(popBp);
     popBp.connect(popGain);
     popGain.connect(dest);
-    pop.start(now, 0, 0.035);
+    pop.start(now, 0, 0.028);
 
-    // 2. Pressurized high-velocity "SSSSSS" jet core (white noise + rising sibilant resonance)
+    // 2. Short pressurized "ssst" jet core (white noise + fast upward sibilant zip)
     const jet = ctx.createBufferSource();
     jet.buffer = this.whiteBuffer;
 
     const jetHp = ctx.createBiquadFilter();
     jetHp.type = "highpass";
-    jetHp.frequency.setValueAtTime(isScreamer ? 3200 : 2600, now);
+    jetHp.frequency.setValueAtTime(isScreamer ? 3400 : 2800, now);
     jetHp.Q.setValueAtTime(0.9, now);
 
     const sibilancePeak = ctx.createBiquadFilter();
     sibilancePeak.type = "peaking";
-    const fStart = isScreamer ? 4400 + Math.random() * 500 : 3400 + Math.random() * 450;
-    const fPeak = isScreamer ? 8800 + Math.random() * 900 : 6800 + Math.random() * 750;
+    const fStart = isScreamer ? 4600 + Math.random() * 450 : 3600 + Math.random() * 400;
+    const fPeak = isScreamer ? 9200 + Math.random() * 800 : 7200 + Math.random() * 700;
     sibilancePeak.frequency.setValueAtTime(fStart, now);
-    sibilancePeak.frequency.exponentialRampToValueAtTime(fPeak, now + hissDur * 0.78);
-    sibilancePeak.Q.setValueAtTime(isScreamer ? 2.4 : 2.0, now);
-    sibilancePeak.gain.setValueAtTime(isScreamer ? 9.5 : 7.5, now);
+    sibilancePeak.frequency.exponentialRampToValueAtTime(fPeak, now + hissDur * 0.82);
+    sibilancePeak.Q.setValueAtTime(isScreamer ? 2.5 : 2.1, now);
+    sibilancePeak.gain.setValueAtTime(isScreamer ? 10.0 : 8.0, now);
 
     const jetGain = ctx.createGain();
-    const jetPeak = (isScreamer ? 0.3 : 0.22) * size;
+    const jetPeak = (isScreamer ? 0.34 : 0.25) * size;
     jetGain.gain.setValueAtTime(0.0001, now);
-    jetGain.gain.linearRampToValueAtTime(jetPeak, now + 0.016);
-    jetGain.gain.setValueAtTime(jetPeak * 0.92, now + Math.max(0.05, hissDur - 0.045));
-    // Crisp "-T" cutoff right before apex/salute
+    jetGain.gain.linearRampToValueAtTime(jetPeak, now + 0.01);
+    jetGain.gain.setValueAtTime(jetPeak * 0.9, now + Math.max(0.03, hissDur - 0.028));
+    // Razor-sharp "-T" cutoff straight into BANG/BOOM
     jetGain.gain.exponentialRampToValueAtTime(0.0001, now + hissDur);
 
     jet.connect(jetHp);
@@ -462,19 +467,19 @@ class FireworksAudioEngine {
     sibilancePeak.connect(jetGain);
     jetGain.connect(dest);
 
-    // 3. Razor-sharp tweeter "ssssst" air-slice edge (7kHz–13kHz)
+    // 3. Razor-sharp tweeter "sst" air-slice edge (7kHz–13kHz)
     const sizzle = ctx.createBufferSource();
     sizzle.buffer = this.whiteBuffer;
 
     const sizzleHp = ctx.createBiquadFilter();
     sizzleHp.type = "highpass";
-    sizzleHp.frequency.setValueAtTime(isScreamer ? 7200 : 6200, now);
+    sizzleHp.frequency.setValueAtTime(isScreamer ? 7400 : 6400, now);
 
     const sizzleGain = ctx.createGain();
-    const sizzlePeak = (isScreamer ? 0.22 : 0.15) * size;
+    const sizzlePeak = (isScreamer ? 0.26 : 0.18) * size;
     sizzleGain.gain.setValueAtTime(0.0001, now);
-    sizzleGain.gain.linearRampToValueAtTime(sizzlePeak, now + 0.014);
-    sizzleGain.gain.exponentialRampToValueAtTime(sizzlePeak * 0.72, now + hissDur * 0.82);
+    sizzleGain.gain.linearRampToValueAtTime(sizzlePeak, now + 0.008);
+    sizzleGain.gain.exponentialRampToValueAtTime(sizzlePeak * 0.72, now + hissDur * 0.8);
     sizzleGain.gain.exponentialRampToValueAtTime(0.0001, now + hissDur);
 
     sizzle.connect(sizzleHp);

@@ -803,7 +803,8 @@ export const FireworksCanvas = forwardRef<FireworksCanvasHandle, FireworksCanvas
         const dy = Math.max(120, startY - ty);
         const vy = -Math.sqrt(2 * gravity * dy);
         const flightFrames = Math.abs(vy) / gravity;
-        const flightSeconds = flightFrames / 60;
+        const detonateFrames = Math.max(12, (Math.abs(vy) - 0.45) / gravity);
+        const flightSeconds = detonateFrames / 60;
         const vx = (tx - startX) / Math.max(18, flightFrames);
 
         const palette = PALETTES[Math.floor(Math.random() * PALETTES.length)];
