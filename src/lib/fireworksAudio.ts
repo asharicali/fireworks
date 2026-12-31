@@ -400,10 +400,10 @@ class FireworksAudioEngine {
   }
 
   /**
-   * Short, razor-sharp pressurized "PSST!" timed tightly right before BANG/BOOM:
-   * - Crisp "P-" ignition snap (0–18ms)
-   * - Tight high-velocity "ssst" air-jet zip (130–210ms)
-   * - Instant "-T" cutoff leading straight into the shell crack/boom
+   * Short, crisp sibilant "SSSST!" timed tightly right before BANG/BOOM:
+   * - Clean sibilant "sss-" onset (no plosive "P-" pop)
+   * - High-velocity 4.5kHz–12kHz tweeter air-hiss zipping tighter
+   * - Sharp "-t" cutoff leading straight into the shell crack/boom
    */
   private playRocketWhistleOrScreamer(
     ctx: AudioContext,
@@ -413,53 +413,35 @@ class FireworksAudioEngine {
     size: number,
     isScreamer: boolean
   ) {
-    if (!this.whiteBuffer || !this.pinkBuffer) return;
+    if (!this.whiteBuffer) return;
 
-    const hissDur = Math.max(0.12, Math.min(0.22, duration));
+    const hissDur = Math.max(0.13, Math.min(0.22, duration));
 
-    // 1. Sharp "P-" nozzle snap (0–18ms)
-    const pop = ctx.createBufferSource();
-    pop.buffer = this.saluteImpulseBuffer || this.whiteBuffer;
-
-    const popBp = ctx.createBiquadFilter();
-    popBp.type = "bandpass";
-    popBp.frequency.setValueAtTime(isScreamer ? 2900 : 2300, now);
-    popBp.Q.setValueAtTime(1.15, now);
-
-    const popGain = ctx.createGain();
-    popGain.gain.setValueAtTime(0.0001, now);
-    popGain.gain.linearRampToValueAtTime((isScreamer ? 0.38 : 0.28) * size, now + 0.002);
-    popGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.02);
-
-    pop.connect(popBp);
-    popBp.connect(popGain);
-    popGain.connect(dest);
-    pop.start(now, 0, 0.028);
-
-    // 2. Short pressurized "ssst" jet core (white noise + fast upward sibilant zip)
+    // 1. Clean sibilant "ssss" core (steep highpass + rising treble/tweeter air peak)
     const jet = ctx.createBufferSource();
     jet.buffer = this.whiteBuffer;
 
     const jetHp = ctx.createBiquadFilter();
     jetHp.type = "highpass";
-    jetHp.frequency.setValueAtTime(isScreamer ? 3400 : 2800, now);
-    jetHp.Q.setValueAtTime(0.9, now);
+    jetHp.frequency.setValueAtTime(isScreamer ? 4200 : 3600, now);
+    jetHp.Q.setValueAtTime(0.85, now);
 
     const sibilancePeak = ctx.createBiquadFilter();
     sibilancePeak.type = "peaking";
-    const fStart = isScreamer ? 4600 + Math.random() * 450 : 3600 + Math.random() * 400;
-    const fPeak = isScreamer ? 9200 + Math.random() * 800 : 7200 + Math.random() * 700;
+    const fStart = isScreamer ? 5600 + Math.random() * 500 : 4800 + Math.random() * 450;
+    const fPeak = isScreamer ? 9600 + Math.random() * 800 : 8000 + Math.random() * 700;
     sibilancePeak.frequency.setValueAtTime(fStart, now);
-    sibilancePeak.frequency.exponentialRampToValueAtTime(fPeak, now + hissDur * 0.82);
-    sibilancePeak.Q.setValueAtTime(isScreamer ? 2.5 : 2.1, now);
-    sibilancePeak.gain.setValueAtTime(isScreamer ? 10.0 : 8.0, now);
+    sibilancePeak.frequency.exponentialRampToValueAtTime(fPeak, now + hissDur * 0.85);
+    sibilancePeak.Q.setValueAtTime(isScreamer ? 2.2 : 1.9, now);
+    sibilancePeak.gain.setValueAtTime(isScreamer ? 9.5 : 8.0, now);
 
     const jetGain = ctx.createGain();
     const jetPeak = (isScreamer ? 0.34 : 0.25) * size;
     jetGain.gain.setValueAtTime(0.0001, now);
-    jetGain.gain.linearRampToValueAtTime(jetPeak, now + 0.01);
-    jetGain.gain.setValueAtTime(jetPeak * 0.9, now + Math.max(0.03, hissDur - 0.028));
-    // Razor-sharp "-T" cutoff straight into BANG/BOOM
+    // Smooth 22ms sibilant "sss-" onset (no plosive "P-")
+    jetGain.gain.linearRampToValueAtTime(jetPeak, now + 0.022);
+    jetGain.gain.setValueAtTime(jetPeak * 0.94, now + Math.max(0.04, hissDur - 0.022));
+    // Crisp "-t" cutoff straight into BANG/BOOM
     jetGain.gain.exponentialRampToValueAtTime(0.0001, now + hissDur);
 
     jet.connect(jetHp);
@@ -467,47 +449,27 @@ class FireworksAudioEngine {
     sibilancePeak.connect(jetGain);
     jetGain.connect(dest);
 
-    // 3. Razor-sharp tweeter "sst" air-slice edge (7kHz–13kHz)
+    // 2. Razor-sharp tweeter "ssst" air-slice edge (7.5kHz–13kHz)
     const sizzle = ctx.createBufferSource();
     sizzle.buffer = this.whiteBuffer;
 
     const sizzleHp = ctx.createBiquadFilter();
     sizzleHp.type = "highpass";
-    sizzleHp.frequency.setValueAtTime(isScreamer ? 7400 : 6400, now);
+    sizzleHp.frequency.setValueAtTime(isScreamer ? 7600 : 6800, now);
 
     const sizzleGain = ctx.createGain();
-    const sizzlePeak = (isScreamer ? 0.26 : 0.18) * size;
+    const sizzlePeak = (isScreamer ? 0.28 : 0.2) * size;
     sizzleGain.gain.setValueAtTime(0.0001, now);
-    sizzleGain.gain.linearRampToValueAtTime(sizzlePeak, now + 0.008);
-    sizzleGain.gain.exponentialRampToValueAtTime(sizzlePeak * 0.72, now + hissDur * 0.8);
+    sizzleGain.gain.linearRampToValueAtTime(sizzlePeak, now + 0.02);
+    sizzleGain.gain.setValueAtTime(sizzlePeak * 0.88, now + Math.max(0.04, hissDur - 0.02));
     sizzleGain.gain.exponentialRampToValueAtTime(0.0001, now + hissDur);
 
     sizzle.connect(sizzleHp);
     sizzleHp.connect(sizzleGain);
     sizzleGain.connect(dest);
 
-    // 4. Physical propellant throat whoosh body ("fshhh" underneath the sharp "psssst")
-    const rush = ctx.createBufferSource();
-    rush.buffer = this.pinkBuffer;
-
-    const rushBp = ctx.createBiquadFilter();
-    rushBp.type = "bandpass";
-    rushBp.frequency.setValueAtTime(1350, now);
-    rushBp.frequency.exponentialRampToValueAtTime(2600, now + hissDur * 0.8);
-    rushBp.Q.setValueAtTime(0.95, now);
-
-    const rushGain = ctx.createGain();
-    rushGain.gain.setValueAtTime(0.0001, now);
-    rushGain.gain.linearRampToValueAtTime((isScreamer ? 0.16 : 0.12) * size, now + 0.02);
-    rushGain.gain.exponentialRampToValueAtTime(0.0001, now + hissDur);
-
-    rush.connect(rushBp);
-    rushBp.connect(rushGain);
-    rushGain.connect(dest);
-
     jet.start(now, Math.random() * 1.2, hissDur + 0.03);
     sizzle.start(now, Math.random() * 1.2, hissDur + 0.03);
-    rush.start(now, Math.random() * 1.2, hissDur + 0.03);
   }
 
   /**
